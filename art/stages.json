@@ -3,11 +3,18 @@
   "stages": {
     "office": {
       "name": "Open-plan office at dusk",
-      "setting": "A modern open-plan tech office on a high floor at dusk.",
+      "shortName": "Open-Plan Office",
+      "subtitle": "HIGH-FLOOR DUSK",
       "floorColor": "#4a3b3f",
+      "floorStyle": "wood",
+      "ambience": "office",
+      "veilColor": "rgba(16, 12, 40, 0.24)",
+      "walkerTint": "rgba(24, 18, 48, 0.5)",
+      "setting": "A modern open-plan tech office on a high floor at dusk.",
       "walkers": {
-        "note": "Coworkers walking past in the background (spec 009 R3, spec 013 R2, spec 017 R3): nine coworkers across the 37-person roster at 60% of a standing person's 150 px; active fighters in the ring are filtered dynamically at draw time.",
+        "note": "Coworkers walking past in the background (spec 009 R3, spec 013 R2, spec 017 R3): nine coworkers across the 40-person roster at 60% of a standing person's 150 px; active fighters in the ring are filtered dynamically at draw time.",
         "exclude": [],
+        "offset": 0,
         "every": 4, "count": 9, "scale": 0.6
       },
       "layers": {
@@ -18,6 +25,136 @@
         "mid": {
           "factor": 0.7, "height": 360, "y": 0, "gen_size": "3840x1280", "colors": 64, "transparent": true,
           "prompt": "Office furniture standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: rows of white desks with dual monitors showing code and dashboards, office chairs, tall potted plants, a whiteboard on wheels covered in architecture box-and-arrow diagrams, a standing coffee station with a coffee machine, a bookshelf, hanging pendant lamps from the top edge. Everything is cut out on a transparent background: no walls, no windows, no floor surface, no sky. Lit warmly from the side, slightly darker and lower contrast than a foreground character would be."
+        }
+      }
+    },
+    "rooftop": {
+      "name": "Rooftop terrace at sunset",
+      "shortName": "Rooftop Terrace",
+      "subtitle": "GOLDEN HOUR SKYLINE",
+      "floorColor": "#483a44",
+      "floorStyle": "slate",
+      "ambience": "rooftop",
+      "veilColor": "rgba(26, 14, 34, 0.24)",
+      "walkerTint": "rgba(38, 20, 42, 0.46)",
+      "setting": "A high-rise downtown office rooftop terrace at golden sunset.",
+      "walkers": {
+        "exclude": [],
+        "offset": 1,
+        "every": 4, "count": 9, "scale": 0.6
+      },
+      "layers": {
+        "far": {
+          "factor": 0.35, "height": 360, "y": 0, "gen_size": "3072x1280", "colors": 64,
+          "prompt": "Panoramic view from a high-rise downtown office rooftop terrace at golden sunset: a rich amber, coral, and twilight-violet sky with glowing layered sunset clouds, dramatic silhouettes of distant glass skyscrapers and a suspension bridge across a shimmering river, warm orange glow along the horizon. The lowest fifth of the image is the dark stone roof parapet wall. Wide panoramic composition, even detail across the whole width."
+        },
+        "mid": {
+          "factor": 0.7, "height": 360, "y": 12, "gen_size": "3840x1280", "colors": 64, "transparent": true,
+          "prompt": "Rooftop patio furniture and terrace structures standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: dark steel glass terrace railings, wooden pergola arches strung with glowing warm Edison festoon lights near the top edge, wooden lounge benches, large planter boxes with lush green shrubs and ornamental grasses, small bistro tables, sleek rooftop HVAC vents at the far ends. Everything is cut out on a transparent background: no sky, no background buildings, no floor surface. Warm golden-hour side lighting, slightly darker and lower contrast than a foreground character would be."
+        }
+      }
+    },
+    "server-vault": {
+      "name": "Neon server vault",
+      "shortName": "Server Vault",
+      "subtitle": "PROD CLUSTER NIGHT",
+      "floorColor": "#222c3d",
+      "floorStyle": "grid",
+      "ambience": "server",
+      "veilColor": "rgba(8, 16, 36, 0.14)",
+      "walkerTint": "rgba(10, 24, 48, 0.52)",
+      "setting": "A sleek high-security AI data center and GPU cluster hall at night.",
+      "walkers": {
+        "exclude": [],
+        "offset": 2,
+        "every": 4, "count": 9, "scale": 0.6
+      },
+      "layers": {
+        "far": {
+          "factor": 0.35, "height": 360, "y": 0, "gen_size": "3072x1280", "colors": 64,
+          "prompt": "Interior of a vast high-tech data center and AI GPU cluster hall at night: deep dark indigo and slate architectural walls, tall glass observation windows showing a dark night skyline, large recessed telemetry wall panels displaying abstract cyan and violet waveforms and geometric cluster maps without any text, overhead industrial cable trays with cool cyan LED ceiling strips. The lowest fifth of the image is dark recessed server room paneling. Wide panoramic composition, even detail across the whole width."
+        },
+        "mid": {
+          "factor": 0.7, "height": 360, "y": 0, "gen_size": "3840x1280", "colors": 64, "transparent": true,
+          "prompt": "Data center equipment standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: sleek matte-black server racks and liquid-cooled GPU cabinets with tiny glowing teal, emerald, and magenta indicator lights, neat overhead fiber-optic cable bridges hanging from the top edge, a rolling diagnostic cart with an open laptop, glass security partition pillars, illuminated server status pillars. Everything is cut out on a transparent background: no walls, no ceiling background, no floor surface. Cool cyan and magenta rim lighting, slightly darker and lower contrast than a foreground character would be."
+        }
+      }
+    },
+    "espresso-lounge": {
+      "name": "Morning espresso lounge",
+      "shortName": "Espresso Lounge",
+      "subtitle": "STANDUP CAFE BAR",
+      "floorColor": "#4e382e",
+      "floorStyle": "cafe",
+      "ambience": "lounge",
+      "veilColor": "rgba(26, 16, 14, 0.26)",
+      "walkerTint": "rgba(38, 24, 18, 0.48)",
+      "setting": "A warm sunlit modern tech office cafe and espresso bar in the morning.",
+      "walkers": {
+        "exclude": [],
+        "offset": 3,
+        "every": 4, "count": 9, "scale": 0.6
+      },
+      "layers": {
+        "far": {
+          "factor": 0.35, "height": 360, "y": 0, "gen_size": "3072x1280", "colors": 64,
+          "prompt": "Cozy sunlit modern tech office cafe and espresso lounge wall in warm morning light: warm exposed brick and vertical walnut wood slats, large arched industrial windows showing soft golden morning sky and sunlit green treetops outside, warm wooden shelves lined with ceramic coffee mugs and jars, framed abstract geometric posters without any text, warm golden sunbeams. The lowest fifth of the image is dark walnut wainscotting along the bottom wall. Wide panoramic composition, even detail across the whole width."
+        },
+        "mid": {
+          "factor": 0.7, "height": 360, "y": 0, "gen_size": "3840x1280", "colors": 64, "transparent": true,
+          "prompt": "Cafe and lounge furniture standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: a long walnut and cream-tile espresso bar counter with a chrome espresso machine and ceramic cup stack, a glass pastry display case, wooden bar stools, lush potted monstera and ficus plants, cozy cafe tables with chairs, hanging warm glass pendant Edison lamps from the top edge. Everything is cut out on a transparent background: no walls, no windows, no floor surface, no sky. Warm morning side lighting, slightly darker and lower contrast than a foreground character would be."
+        }
+      }
+    },
+    "metro-platform": {
+      "name": "Rainy metro platform",
+      "shortName": "Metro Platform",
+      "subtitle": "NIGHT COMMUTE LINE",
+      "floorColor": "#2c3544",
+      "floorStyle": "platform",
+      "ambience": "metro",
+      "veilColor": "rgba(10, 16, 34, 0.18)",
+      "walkerTint": "rgba(14, 22, 44, 0.5)",
+      "setting": "An atmospheric elevated urban metro transit platform on a rainy night.",
+      "walkers": {
+        "exclude": [],
+        "offset": 0,
+        "every": 3, "count": 9, "scale": 0.6
+      },
+      "layers": {
+        "far": {
+          "factor": 0.35, "height": 360, "y": 0, "gen_size": "3072x1280", "colors": 64,
+          "prompt": "View from an elevated urban metro transit platform on a moody rainy night: dark teal-and-violet rainy night sky, wet city buildings across the tracks with glowing amber, cyan, and coral neon storefront lights without any text, sleek steel overpass bridges, distant glistening elevated rail tracks and faint rain haze. The lowest fifth of the image is the dark wet concrete track retaining wall below the platform edge. Wide panoramic composition, even detail across the whole width."
+        },
+        "mid": {
+          "factor": 0.7, "height": 360, "y": 8, "gen_size": "3840x1280", "colors": 64, "transparent": true,
+          "prompt": "Urban metro platform structures standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: riveted dark steel station canopy pillars holding overhead glowing transit light boxes and route color bars without any text near the top edge, glass rain windbreak shelters with water droplets, slatted metal transit benches, a sleek ticket vending machine, a glowing metro map kiosk with abstract colored route lines, low safety guardrails at the far ends. Everything is cut out on a transparent background: no sky, no background city, no floor surface. Moody cool teal fluorescent and warm neon rim lighting, slightly darker and lower contrast than a foreground character would be."
+        }
+      }
+    },
+    "cardinal-plaza": {
+      "name": "Cardinal plaza courtyard",
+      "shortName": "Cardinal Plaza",
+      "subtitle": "GOLDEN DAY CAMPUS",
+      "floorColor": "#574a42",
+      "floorStyle": "plaza",
+      "ambience": "plaza",
+      "veilColor": "rgba(20, 18, 36, 0.28)",
+      "walkerTint": "rgba(34, 26, 40, 0.45)",
+      "setting": "A sunlit modern architectural tech campus plaza in golden afternoon light.",
+      "walkers": {
+        "exclude": [],
+        "offset": 2,
+        "every": 3, "count": 9, "scale": 0.6
+      },
+      "layers": {
+        "far": {
+          "factor": 0.35, "height": 360, "y": 0, "gen_size": "3072x1280", "colors": 64,
+          "prompt": "Sunlit modern architectural tech campus plaza in crisp golden late-afternoon light: a vibrant soft cobalt-to-warm-gold afternoon sky with gentle clouds, a grand modern glass-and-limestone atrium headquarters building with warm reflections in the background, leafy green boulevard trees and distant city skyline towers framing the campus. The lowest fifth of the image is the dark stone courtyard retaining terrace wall. Wide panoramic composition, even detail across the whole width."
+        },
+        "mid": {
+          "factor": 0.7, "height": 360, "y": 0, "gen_size": "3840x1280", "colors": 64, "transparent": true,
+          "prompt": "Courtyard plaza structures standing on one shared floor line along the bottom edge of the image, spread evenly across the whole width: a sculpted stone fountain basin with shimmering water in the center, terraced limestone planters with manicured trees and ornamental red-gold cardinal foliage, modern wood-and-steel courtyard benches, sleek dark bronze campus light posts, sculptural geometric archway pillars, cafe umbrellas near the sides. Everything is cut out on a transparent background: no sky, no background building, no floor surface. Warm golden afternoon side lighting, slightly darker and lower contrast than a foreground character would be."
         }
       }
     }

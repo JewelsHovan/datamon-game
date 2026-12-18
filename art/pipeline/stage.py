@@ -39,6 +39,9 @@ RAW = common.RAW / "stages"
 MASTERS = common.STAGES
 PUBLIC = common.PUBLIC_STAGES
 VIEW_W, VIEW_H, STAGE_W = 640, 360, 1280
+FLOOR_Y = 320
+THUMB_SIZE = (160, 90)
+THUMB = "thumb"
 # A standing person is 150 px tall at 640x360: walk-sheet footY 228 maps to 150 (PLACEHOLDER_* in src/render/clips.ts).
 PERSON_PX, SHEET_FOOT_Y = 150, 228
 WALKERS = "walkers"
@@ -115,10 +118,11 @@ def cmd_process(stage: str, lid: str | None, raw: Path | None) -> int:
 
 
 def walker_cast(rule: dict, people: dict[str, dict]) -> list[str]:
-    """Every `every`-th person who is not excluded (the launch fighters), at most `count`, in catalog order."""
+    """Every `every`-th person starting at `offset` who is not excluded, at most `count`, in catalog order."""
     exclude = set(rule["exclude"])
     pool = [slug for slug in people if slug not in exclude]
-    return [slug for i, slug in enumerate(pool) if i % rule["every"] == 0][: rule["count"]]
+    offset = int(rule.get("offset", 0))
+    return pool[offset :: rule["every"]][: rule["count"]]
 
 
 def walker_frames(person: dict, k: float) -> list[tuple[Image.Image, int, int]]:
@@ -168,6 +172,37 @@ def build_walkers(stage: str, st: dict) -> dict | None:
             "stand": common.STAND_COL, "cast": cast}
 
 
+def _hex_rgb(color: str) -> tuple[int, int, int]:
+    h = color.lstrip("#")
+    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+
+
+def build_thumb(stage: str, st: dict) -> str | None:
+    """Composites a centered 640x360 view of the stage layers + floor and downscales to 160x90 WebP."""
+    layer_ids = [lid for lid in st["layers"] if master_path(stage, lid).exists()]
+    if not layer_ids:
+        return None
+    canvas = Image.new("RGBA", (VIEW_W, VIEW_H), (12, 10, 28, 255))
+    cam_x = (STAGE_W - VIEW_W) // 2
+    for lid in layer_ids:
+        layer = st["layers"][lid]
+        im = Image.open(master_path(stage, lid)).convert("RGBA")
+        dx = -round(cam_x * layer["factor"])
+        canvas.alpha_composite(im, (dx, int(layer["y"])))
+    r, g, b = _hex_rgb(st["floorColor"])
+    floor = Image.new("RGBA", (VIEW_W, VIEW_H - FLOOR_Y), (r, g, b, 255))
+    canvas.paste(floor, (0, FLOOR_Y))
+    # Subtle highlight line along the floor edge so the preview reads cleanly at 160x90.
+    edge = Image.new("RGBA", (VIEW_W, 2), (min(255, r + 48), min(255, g + 44), min(255, b + 40), 255))
+    canvas.paste(edge, (0, FLOOR_Y))
+    thumb = canvas.resize(THUMB_SIZE, Image.BOX).convert("RGB").quantize(
+        colors=64, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE
+    ).convert("RGBA")
+    common.save_master_and_webp(thumb, master_path(stage, THUMB), PUBLIC / stage / shipped_name(THUMB))
+    print(f"{stage}/thumb: {THUMB_SIZE[0]}x{THUMB_SIZE[1]}")
+    return shipped_name(THUMB)
+
+
 def cmd_manifest(stage: str) -> int:
     st = load()["stages"][stage]
     out = PUBLIC / stage
@@ -183,7 +218,13 @@ def cmd_manifest(stage: str) -> int:
         layers.append({"id": i, "file": shipped_name(i), "w": w, "h": h, "factor": layer["factor"], "y": layer["y"]})
     mp = out / "manifest.json"
     prev = json.loads(mp.read_text()) if mp.exists() else {}
-    manifest = {"stage": stage, "name": st["name"], "version": 0, "floorColor": st["floorColor"], "layers": layers}
+    manifest: dict = {"stage": stage, "name": st["name"], "version": 0, "floorColor": st["floorColor"], "layers": layers}
+    for key in ("shortName", "subtitle", "floorStyle", "ambience", "veilColor", "walkerTint"):
+        if key in st:
+            manifest[key] = st[key]
+    thumb = build_thumb(stage, st)
+    if thumb:
+        manifest["thumb"] = thumb
     walkers = build_walkers(stage, st)
     if walkers:
         manifest["walkers"] = walkers

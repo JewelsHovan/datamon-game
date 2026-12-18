@@ -1,7 +1,7 @@
 {
  "stage": "office",
  "name": "Open-plan office at dusk",
- "version": 3,
+ "version": 4,
  "floorColor": "#4a3b3f",
  "layers": [
   {
@@ -21,6 +21,13 @@
    "y": 0
   }
  ],
+ "shortName": "Open-Plan Office",
+ "subtitle": "HIGH-FLOOR DUSK",
+ "floorStyle": "wood",
+ "ambience": "office",
+ "veilColor": "rgba(16, 12, 40, 0.24)",
+ "walkerTint": "rgba(24, 18, 48, 0.5)",
+ "thumb": "thumb.webp",
  "walkers": {
   "file": "walkers.webp",
   "w": 1241,
