@@ -26,3 +26,5 @@ Files are `NNN-short-slug.md`. The skills keep this index in sync.
 | 018 | [Cardinal Shield, Perfect Guard & Combat Depth (40-Fighter Complete Edition)](018-shield-and-combat-depth.md) | review |
 | 019 | [Office Cup](019-office-cup.md) | review |
 | 020 | [Signature animation polish](020-signature-animation.md) | review |
+| 021 | [Stage roster expansion and refinement pass](021-stage-expansion-and-polish.md) | review |
+| 022 | [CPU vs CPU spectator mode](022-cpu-spectator.md) | review |

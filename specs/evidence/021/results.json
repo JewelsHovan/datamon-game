@@ -1,0 +1,119 @@
+{
+  "menu-stage-select": {
+    "pass": true,
+    "onRooftop": "rooftop",
+    "onRandom": "random",
+    "onMetro": "metro-platform",
+    "fightStartStage": {
+      "id": "metro-platform",
+      "loaded": true
+    }
+  },
+  "stage-office": {
+    "pass": true,
+    "id": "office",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      112,
+      224,
+      320
+    ],
+    "fps": 60.4,
+    "walkers": 4
+  },
+  "stage-rooftop": {
+    "pass": true,
+    "id": "rooftop",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      99,
+      198,
+      283
+    ],
+    "fps": 60,
+    "walkers": 4
+  },
+  "stage-server-vault": {
+    "pass": true,
+    "id": "server-vault",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      98,
+      197,
+      281
+    ],
+    "fps": 59.9,
+    "walkers": 4
+  },
+  "stage-espresso-lounge": {
+    "pass": true,
+    "id": "espresso-lounge",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      97,
+      194,
+      277
+    ],
+    "fps": 59.9,
+    "walkers": 4
+  },
+  "stage-metro-platform": {
+    "pass": true,
+    "id": "metro-platform",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      97,
+      193,
+      276
+    ],
+    "fps": 60,
+    "walkers": 4
+  },
+  "stage-cardinal-plaza": {
+    "pass": true,
+    "id": "cardinal-plaza",
+    "loaded": true,
+    "offsetsStart": [
+      112,
+      224,
+      320
+    ],
+    "offsetsMoved": [
+      99,
+      198,
+      283
+    ],
+    "fps": 60,
+    "walkers": 4
+  },
+  "no-errors-or-404s": {
+    "pass": true,
+    "consoleErrors": [],
+    "failedHttp": []
+  }
+}

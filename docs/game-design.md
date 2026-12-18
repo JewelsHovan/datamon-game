@@ -66,6 +66,7 @@ Stats per archetype (health, walk speed, damage scale) live in one data table; t
 ### Office Cup and signature animation (2026-11-18)
 
 - Office Cup is a local four-slot single-elimination bracket. Each slot can be human or CPU, with a fighter pick or Random; CPU difficulty is shared. The bracket runs two semifinals and a final using standard matches. Human entrants hand off the two physical control seats between bouts; CPU-only bouts are watchable.
+- [CPU spectator mode](../specs/022-cpu-spectator.md) adds a standalone watch option under VS CPU and an All CPU setup shortcut in Office Cup. Both CPUs use the same selected difficulty. The spectator can pause and chooses when to start each Cup bout.
 - Focus animation work on recognizable timing and silhouettes for signature specials, plus clear cues for shared defensive outcomes. Polish the existing roster before expanding it; preserve sim timing and honor reduced effects.
 
 ### Game title (2026-11-12, HQ page)
@@ -221,3 +222,4 @@ Each line is one spec, roughly one session. `./dm specs` has each spec's status.
 14. **App shell and accessibility** (`specs/014-app-shell-and-accessibility.md`): icons, installable app, share card, fullscreen, a failure screen and screen reader announcements.
 15. **Touch controls and phones** (`specs/015-touch-and-phones.md`): on-screen controls for P1, a phone landscape layout and a rotate screen.
 16. **Cardinal Shield and 40-fighter complete edition** (`specs/018-shield-and-combat-depth.md`): Duru Aran, Martin Dawson, and Walid Aissa (40 fighters, 8/8/8/8/8 archetypes, 80 specials, 9-column select grid), plus Cardinal Shield (`guard` gauge, Pushblock cost, `guard_break` stagger), 3-frame Perfect Shield, Air Shield, 8-frame Throw Escape, 3-way wakeup (Back/Forward Roll + Quick Rise), and Counter/Punish hitstun & callouts.
+17. **Stage roster expansion and refinement pass** (`specs/021-stage-expansion-and-polish.md`): 6 Compass parallax arenas (Open-Plan Office, Rooftop Terrace, Server Vault, Espresso Lounge, Metro Platform, Cardinal Plaza) with composited 160x90 WebP thumbnails, dedicated Stage Select scene + `?stage=` URL shortcut, per-stage floor materials, ambient life, walker hype reactions, 4 chiptune fight themes, Office Cup 3-venue progression, Versus/Round 1 arena callouts, and deduplicated stage preloading.
