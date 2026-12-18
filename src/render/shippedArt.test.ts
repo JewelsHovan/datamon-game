@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getPeople, getPerson, type Person } from "../data/catalog";
+import { STAGE_IDS } from "../data/stages";
 import { detectPlayable } from "../scenes/roster";
 import { clearClipCache, loadAltClipSet, loadClipSet, type AtlasImage, type ClipLoaderDeps } from "./clips";
 import { loadEffects } from "./effects";
@@ -136,6 +137,26 @@ describe("a fight loads only WebP art named by the manifests (spec 013)", () => 
     );
     expect(requests.filter((u) => u.includes(".png"))).toEqual([]);
     expect(requests.filter((u) => u.includes("datamon/walk/"))).toEqual([]);
+  });
+
+  it("all 6 stages load strictly lossless WebP layers, walker strips, and thumbnails named by manifests (spec 021)", async () => {
+    expect(STAGE_IDS).toHaveLength(6);
+    for (const sid of STAGE_IDS) {
+      const { deps, requests } = publicDeps();
+      const stage = await loadStageArt(deps, sid);
+      expect(stage, sid).not.toBeNull();
+      expect(stage!.id).toBe(sid);
+      expect(stage!.layers).toHaveLength(2);
+      expect(stage!.walkers?.cast).toHaveLength(9);
+      const raw = JSON.parse(readFileSync(resolve(PUBLIC, `stages/${sid}/manifest.json`), "utf8")) as { thumb?: string };
+      expect(raw.thumb).toBe("thumb.webp");
+      expect(existsSync(resolve(PUBLIC, `stages/${sid}/thumb.webp`))).toBe(true);
+      const art = images(requests);
+      expect(art).toHaveLength(3);
+      for (const url of art) expect(url).toMatch(/\.webp\?v=\d+$/);
+      expect(requests.filter((u) => u.includes(".png"))).toEqual([]);
+      expect(requests.filter((u) => u.includes("datamon/walk/"))).toEqual([]);
+    }
   });
 
   it("a stage manifest without a usable walkers block still loads its layers", () => {

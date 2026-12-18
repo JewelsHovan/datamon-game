@@ -20,7 +20,7 @@ import stage  # noqa: E402
 
 PUBLIC = common.ROOT / "public"
 FIGHTERS = sorted(p.parent.name for p in common.PUBLIC_FIGHTERS.glob("*/manifest.json"))
-STAGE = common.PUBLIC_STAGES / "office"
+STAGES = list(stage.load()["stages"].keys())
 
 
 def manifest(path: Path) -> dict:
@@ -71,14 +71,18 @@ def test_effects_atlas_is_webp_and_matches_its_master():
     assert_shipped(common.PUBLIC_EFFECTS / m["atlas"], common.EFFECTS / common.MASTER_ATLAS)
 
 
-def test_stage_layers_and_walkers_are_webp_and_match_their_masters():
-    m = manifest(STAGE / "manifest.json")
+@pytest.mark.parametrize("sid", STAGES)
+def test_stage_layers_and_walkers_are_webp_and_match_their_masters(sid):
+    sdir = common.PUBLIC_STAGES / sid
+    m = manifest(sdir / "manifest.json")
     assert isinstance(m["version"], int) and m["version"] >= 1
     assert [layer["file"] for layer in m["layers"]] == ["far.webp", "mid.webp"]
     for layer in m["layers"]:
-        assert_shipped(STAGE / layer["file"], stage.master_path("office", layer["id"]))
+        assert_shipped(sdir / layer["file"], stage.master_path(sid, layer["id"]))
+    assert m["thumb"] == "thumb.webp"
+    assert_shipped(sdir / m["thumb"], stage.master_path(sid, "thumb"))
     assert m["walkers"]["file"] == "walkers.webp"
-    assert_shipped(STAGE / m["walkers"]["file"], stage.master_path("office", "walkers"))
+    assert_shipped(sdir / m["walkers"]["file"], stage.master_path(sid, "walkers"))
 
 
 def test_fighter_index_lists_every_manifest_with_its_atlas():
@@ -96,19 +100,23 @@ def test_no_png_art_ships():
 
 
 # R2: the walker strip ------------------------------------------------------------------------------
-def test_walker_cast_follows_the_stage_rule():
-    rule = stage.load()["stages"]["office"]["walkers"]
+@pytest.mark.parametrize("sid", STAGES)
+def test_walker_cast_follows_the_stage_rule(sid):
+    rule = stage.load()["stages"][sid]["walkers"]
     people = list(common.people())
     pool = [s for s in people if s not in set(rule["exclude"])]
-    expected = pool[:: rule["every"]][: rule["count"]]
-    cast = [c["slug"] for c in manifest(STAGE / "manifest.json")["walkers"]["cast"]]
+    offset = int(rule.get("offset", 0))
+    expected = pool[offset :: rule["every"]][: rule["count"]]
+    cast = [c["slug"] for c in manifest(common.PUBLIC_STAGES / sid / "manifest.json")["walkers"]["cast"]]
     assert cast == expected and len(cast) == 9
     assert set(cast) <= set(FIGHTERS), "all walker slugs come from the 40-person catalog; active fighters filter dynamically at draw time"
 
 
-def test_walker_frames_are_four_right_facing_frames_at_walker_scale():
-    w = manifest(STAGE / "manifest.json")["walkers"]
-    strip = np.array(Image.open(STAGE / w["file"]).convert("RGBA"))
+@pytest.mark.parametrize("sid", STAGES)
+def test_walker_frames_are_four_right_facing_frames_at_walker_scale(sid):
+    sdir = common.PUBLIC_STAGES / sid
+    w = manifest(sdir / "manifest.json")["walkers"]
+    strip = np.array(Image.open(sdir / w["file"]).convert("RGBA"))
     assert strip.shape[:2] == (w["h"], w["w"])
     assert w["stand"] == common.STAND_COL
     k = w["scale"]
