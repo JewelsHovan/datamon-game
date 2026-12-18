@@ -22,7 +22,9 @@ export const MAX_QUEUE = 4;
 
 const SCREENS: Readonly<Record<SceneName, string>> = {
   title: "title screen",
+  cpuChoice: "VS CPU mode selection",
   select: "character select",
+  stageSelect: "stage select",
   versus: "versus",
   fight: "fight",
   pause: "paused",
@@ -33,7 +35,7 @@ const SCREENS: Readonly<Record<SceneName, string>> = {
   cupBracket: "Office Cup bracket",
 };
 
-const MODE_WORDS: Readonly<Record<GameMode, string>> = { cpu: "VS CPU", versus: "VS player", training: "training" };
+const MODE_WORDS: Readonly<Record<GameMode, string>> = { cpu: "VS CPU", watch: "CPU vs CPU", versus: "VS player", training: "training" };
 
 /** The canvas's accessible name: the game and the screen, e.g. "Compass: Cardinal Clash, fight: Julien H. versus Felicia G.". */
 export function canvasLabel(name: SceneName, mode: GameMode | null, detail?: string): string {
@@ -52,8 +54,12 @@ export function sceneMessage(name: SceneName, prev: SceneName | null, mode: Game
   switch (name) {
     case "title":
       return "Title screen.";
+    case "cpuChoice":
+      return detail ? sentence(detail) : "VS CPU mode selection.";
     case "select":
       return mode ? `${MODE_WORDS[mode]}: character select.` : "Character select.";
+    case "stageSelect":
+      return detail ? sentence(`Stage select: ${detail}`) : "Stage select.";
     case "cupSetup":
     case "cupBracket":
       return detail ? sentence(detail) : sentence(SCREENS[name]);

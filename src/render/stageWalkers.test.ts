@@ -41,6 +41,16 @@ describe("stage walkers", () => {
     for (let t = 0; t < 50; t++) stepWalkers(s, 7);
     expect(s.walkers.map((w) => w.x)).toEqual(xs);
   });
+
+  it("supports shorter hype reactions without cutting short an ongoing K.O. watch", () => {
+    const s = createWalkers(7, 4, 1088, 7);
+    stepWalkers(s, 7, 400, 36);
+    for (const w of s.walkers) expect(w.watching).toBe(35);
+    stepWalkers(s, 7, 500, 100);
+    for (const w of s.walkers) expect(w.watching).toBe(99);
+    stepWalkers(s, 7, 500, 36);
+    for (const w of s.walkers) expect(w.watching).toBeGreaterThanOrEqual(98);
+  });
 });
 
 describe("resolveWalkerCastIndex", () => {

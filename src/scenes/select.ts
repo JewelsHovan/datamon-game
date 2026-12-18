@@ -6,13 +6,15 @@
 // fighter, then the CPU's (the random tile by default), then the CPU level.
 import type { CpuLevel } from "../ai/cpu";
 import type { Person } from "../data/catalog";
+import { DEFAULT_STAGE_ID, STAGES } from "../data/stages";
 import { BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_UP } from "../input/bits";
 import { keyLabel } from "../input/keymap";
 import { clipFrameIndex } from "../render/clips";
 import { resolveClip } from "../render/fighterRenderer";
 import { text } from "../render/hud";
 import { VIEW_HEIGHT, VIEW_WIDTH } from "../render/screen";
-import type { GameMode, Match, MenuInput, Scene, SceneManager } from "./manager";
+import { isCpuMode, type GameMode, type Match, type MenuInput, type Scene, type SceneManager } from "./manager";
+import type { StageSelectDraft } from "./stageSelect";
 import { BACK_BITS, CONFIRM_BITS, DIM, drawBackdrop, drawPanel, drawSmooth, GOLD, INK, nav, PLAYER_COLORS, pressed } from "./ui";
 
 export const GRID_COLS = 9;
@@ -41,7 +43,7 @@ export class SelectScene implements Scene {
   constructor(
     private readonly m: SceneManager,
     readonly mode: GameMode,
-    previous: Match | null,
+    private readonly previous: Match | null,
   ) {
     this.tiles = [...m.services.people, "random"];
     const playable = this.tiles.findIndex((t) => t !== "random" && this.isPlayable(t));
@@ -56,7 +58,7 @@ export class SelectScene implements Scene {
     const prev2 = indexOf(previous?.p2);
     this.cursor = [
       prev1 >= 0 ? prev1 : first,
-      prev2 >= 0 ? prev2 : mode === "cpu" ? random : lastPlayable >= 0 ? lastPlayable : first,
+      prev2 >= 0 ? prev2 : isCpuMode(mode) ? random : lastPlayable >= 0 ? lastPlayable : first,
     ];
     if (previous?.cpuLevel) this.levelIndex = Math.max(0, CPU_LEVELS.indexOf(previous.cpuLevel));
   }
@@ -80,10 +82,11 @@ export class SelectScene implements Scene {
     for (const p of [0, 1] as const) if (this.refused[p] > 0) this.refused[p] -= 1;
     if (input.escape) {
       hooks.ui?.("back");
-      this.m.toTitle();
+      if (isCpuMode(this.mode)) this.m.toCpuChoice();
+      else this.m.toTitle();
       return;
     }
-    if (this.mode !== "cpu") {
+    if (!isCpuMode(this.mode)) {
       for (const p of [0, 1] as const) this.control(p, p, input);
       this.stage = this.locked[0] && this.locked[1] ? "ready" : "pick";
     } else {
@@ -94,7 +97,7 @@ export class SelectScene implements Scene {
       return;
     }
     this.readyFrames += 1;
-    if (this.readyFrames >= READY_FRAMES) this.m.toVersus(this.match());
+    if (this.readyFrames >= READY_FRAMES) this.m.toStageSelect(this.draft(), this.previous);
   }
 
   /** VS CPU: P1 drives every step (their fighter, the CPU's fighter, the level). */
@@ -102,8 +105,10 @@ export class SelectScene implements Scene {
     const hooks = this.m.services.hooks;
     switch (this.stage) {
       case "pick":
-        this.control(0, 0, input);
-        if (this.locked[0]) this.stage = "cpu";
+        if (this.control(0, 0, input) === "back") {
+          hooks.ui?.("back");
+          this.m.toCpuChoice();
+        } else if (this.locked[0]) this.stage = "cpu";
         break;
       case "cpu":
         if (this.control(1, 0, input) === "back") {
@@ -197,13 +202,20 @@ export class SelectScene implements Scene {
     hooks.ui?.("back");
   }
 
-  match(): Match {
+  draft(): StageSelectDraft {
     return {
       mode: this.mode,
       p1: this.locked[0]!,
       p2: this.locked[1]!,
-      cpuLevel: this.mode === "cpu" ? this.level : null,
+      cpuLevel: isCpuMode(this.mode) ? this.level : null,
+    };
+  }
+
+  match(): Match {
+    return {
+      ...this.draft(),
       seed: this.m.services.newSeed(),
+      stageId: this.previous?.stageId ?? DEFAULT_STAGE_ID,
     };
   }
 
@@ -215,25 +227,27 @@ export class SelectScene implements Scene {
 
   /** Which cursor is shown in each panel (VS CPU shows the CPU's cursor only once P1 is done). */
   private activeCursors(): (0 | 1)[] {
-    if (this.mode !== "cpu") return [0, 1];
+    if (!isCpuMode(this.mode)) return [0, 1];
     return this.stage === "pick" ? [0] : [0, 1];
   }
 
   render(ctx: CanvasRenderingContext2D, frame: number): void {
     drawBackdrop(ctx, frame);
-    const modeLabel = this.mode === "cpu" ? "VS CPU" : this.mode === "training" ? "TRAINING" : "VS PLAYER";
-    text(ctx, "SELECT YOUR FIGHTER", VIEW_WIDTH / 2, 10, 16, GOLD, "center");
+    const modeLabel = this.mode === "watch" ? "CPU VS CPU" : this.mode === "cpu" ? "VS CPU" : this.mode === "training" ? "TRAINING" : "VS PLAYER";
+    text(ctx, this.mode === "watch" ? "SELECT THE FIGHTERS" : "SELECT YOUR FIGHTER", VIEW_WIDTH / 2, 10, 16, GOLD, "center");
     text(ctx, modeLabel, VIEW_WIDTH / 2, 32, 8, INK, "center");
     this.drawGrid(ctx, frame);
     for (const c of [0, 1] as const) this.drawPanelFor(ctx, c, frame);
-    if (this.mode === "cpu") this.drawLevel(ctx, frame);
+    if (isCpuMode(this.mode)) this.drawLevel(ctx, frame);
     if (this.stage === "ready") {
       const flash = Math.floor(frame / 6) % 2 === 0;
       text(ctx, "GET READY!", VIEW_WIDTH / 2, 318, 16, flash ? GOLD : INK, "center");
     } else {
       text(ctx, this.hint(), VIEW_WIDTH / 2, 324, 8, "#aeaadc", "center");
     }
-    text(ctx, "DIMMED: COMING SOON", VIEW_WIDTH / 2, VIEW_HEIGHT - 16, 8, DIM, "center");
+    const hasLocked = this.tiles.some((t) => t !== "random" && !this.isPlayable(t));
+    const footer = hasLocked ? "DIMMED: COMING SOON" : `${this.playablePeople().length} FIGHTERS READY   ${STAGES.length} ARENAS`;
+    text(ctx, footer, VIEW_WIDTH / 2, VIEW_HEIGHT - 16, 8, DIM, "center");
   }
 
   private drawGrid(ctx: CanvasRenderingContext2D, frame: number): void {
@@ -267,7 +281,7 @@ export class SelectScene implements Scene {
       const i = this.cursor[c];
       const { x, y } = this.tileRect(i);
       const locked = this.locked[c] !== null;
-      const tag = c === 1 && this.mode === "cpu" ? "CPU" : `${c + 1}P`;
+      const tag = this.mode === "watch" || (c === 1 && this.mode === "cpu") ? "CPU" : `${c + 1}P`;
       text(ctx, tag, c === 0 ? x - 3 : x + TILE + 3, y - 13, 8, PLAYER_COLORS[c], c === 0 ? "left" : "right");
       if (!locked && Math.floor(frame / 10) % 4 === 3) continue;
       const shake = this.refused[c] > 0 ? (this.refused[c] % 4 < 2 ? 2 : -2) : 0;
@@ -291,10 +305,10 @@ export class SelectScene implements Scene {
     const h = 250;
     const cx = x + w / 2;
     drawPanel(ctx, x, y, w, h, PLAYER_COLORS[c]);
-    const isCpu = this.mode === "cpu" && c === 1;
-    text(ctx, isCpu ? "CPU" : `PLAYER ${c + 1}`, cx, y + 6, 8, PLAYER_COLORS[c], "center");
-    if (isCpu && this.stage === "pick") {
-      text(ctx, "PICK YOURS", cx, y + 110, 8, DIM, "center");
+    const isCpu = this.mode === "watch" || (this.mode === "cpu" && c === 1);
+    text(ctx, this.mode === "watch" ? `CPU ${c + 1}` : isCpu ? "CPU" : `PLAYER ${c + 1}`, cx, y + 6, 8, PLAYER_COLORS[c], "center");
+    if (c === 1 && isCpu && this.stage === "pick") {
+      text(ctx, this.mode === "watch" ? "PICK CPU 1" : "PICK YOURS", cx, y + 110, 8, DIM, "center");
       text(ctx, "FIRST", cx, y + 124, 8, DIM, "center");
       return;
     }
@@ -368,6 +382,9 @@ export class SelectScene implements Scene {
 
   /** The line under the grid. VS CPU's steps name buttons every device has; the two-player hint names keys, or on touch the touch buttons. */
   hint(): string {
+    if (this.mode === "watch") {
+      return this.stage === "pick" ? "PICK CPU 1" : this.stage === "cpu" ? "PICK CPU 2 (KICK: BACK)" : this.stage === "level" ? "PICK THE LEVEL FOR BOTH CPUS: LEFT / RIGHT, PUNCH" : "";
+    }
     if (this.mode === "cpu") {
       return this.stage === "pick" ? "PICK YOUR FIGHTER" : this.stage === "cpu" ? "PICK THE CPU'S FIGHTER (KICK: BACK)" : this.stage === "level" ? "PICK THE CPU LEVEL: LEFT / RIGHT, PUNCH" : "";
     }

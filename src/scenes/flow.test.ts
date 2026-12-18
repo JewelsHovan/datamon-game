@@ -2,7 +2,7 @@
 // assets): title -> select -> versus -> fight -> results -> rematch and back
 // to select, pause, the controls screen, and VS CPU with each level.
 import { describe, expect, it } from "vitest";
-import type { CpuController, CpuLevel } from "../ai/cpu";
+import { createCpu, type CpuController, type CpuLevel } from "../ai/cpu";
 import { getPeople } from "../data/catalog";
 import { ControlBindings } from "../input/bindings";
 import { BUTTON_DOWN, BUTTON_KICK, BUTTON_LEFT, BUTTON_PUNCH, BUTTON_RIGHT, BUTTON_SPECIAL, BUTTON_START, BUTTON_UP } from "../input/bits";
@@ -30,7 +30,7 @@ interface Fakes {
   cpus: { level: CpuLevel; player: PlayerIndex; seed: number; calls: number[] }[];
 }
 
-function fakes(cpuBits = 0): Fakes {
+function fakes(cpuBits: number | InputPair = 0): Fakes {
   const heldKeys = new Set<string>();
   const ui: string[] = [];
   const scenes: string[] = [];
@@ -51,7 +51,7 @@ function fakes(cpuBits = 0): Fakes {
         level,
         decide(state: SimState) {
           rec.calls.push(state.frame);
-          return cpuBits;
+          return typeof cpuBits === "number" ? cpuBits : cpuBits[player];
         },
       };
     },
@@ -98,10 +98,18 @@ class Driver {
     expect(this.scene).toBe("title");
     for (let i = 0; i < index; i++) this.press(0, BUTTON_DOWN);
     this.press(0, P);
+    if (index === 0) {
+      expect(this.scene).toBe("cpuChoice");
+      this.press(0, P);
+    }
   }
-  /** Both locked: wait out the ready beat and the versus splash, let the assets resolve. */
+  /** Both locked: wait out the ready beat, confirm Stage Select when shown, then wait out Versus. */
   async throughVersus(): Promise<void> {
-    this.idle(READY_FRAMES);
+    if (this.scene === "select") {
+      this.idle(READY_FRAMES);
+      expect(this.scene).toBe("stageSelect");
+      this.press(0, P);
+    }
     expect(this.scene).toBe("versus");
     this.idle(VERSUS_FRAMES);
     await flush();
@@ -148,6 +156,7 @@ describe("Office Cup", () => {
     expect(d.scene).toBe("cupBracket");
     expect(d.m.scene.debug?.()).toMatchObject({ item: "RETURN TO TITLE" });
     d.press(0, BUTTON_UP);
+    expect(d.m.scene.debug?.()).toMatchObject({ item: "PLAY SEMIFINAL A" });
 
     async function start(): Promise<void> {
       d.press(0, P);
@@ -165,8 +174,10 @@ describe("Office Cup", () => {
       expect(d.m.scene.debug?.()).toMatchObject({ winners });
     }
     await start();
+    expect(d.fight.match.stageId).toBe("office");
     expect(d.fight.cpu.map((c) => c?.level ?? null)).toEqual(["hard", null]);
     const first = d.fight;
+    expect(first.describe()).toContain("at Open-Plan Office");
     expect(first.describe()).toContain("versus entrant 2");
     const padInput = { held: [BUTTON_RIGHT, 0], pressed: [0, 0], nav: [0, 0], escape: false } as const;
     expect(first.inputsFor({ ...padInput, held: [...padInput.held], pressed: [0, 0], nav: [0, 0] })).toEqual([BUTTON_LEFT, BUTTON_RIGHT]);
@@ -182,7 +193,9 @@ describe("Office Cup", () => {
     expect(d.m.scene.debug?.()).toMatchObject({ next: 0, winners: [null, null, null] });
     await start();
     finish(1, [1, null, null]);
+    expect(d.m.scene.debug?.()).toMatchObject({ item: "WATCH SEMIFINAL B" });
     await start();
+    expect(d.fight.match.stageId).toBe("server-vault");
     expect(d.fight.cpu.map((c) => c?.level ?? null)).toEqual(["hard", "hard"]);
     d.idle(1, [BUTTON_RIGHT, BUTTON_RIGHT]);
     expect(f.cpus.slice(-2).map((c) => c.calls.length > 0)).toEqual([true, true]);
@@ -197,6 +210,7 @@ describe("Office Cup", () => {
     expect(d.scene).toBe("fight");
     finish(0, [1, 2, null]);
     await start();
+    expect(d.fight.match.stageId).toBe("rooftop");
     expect(d.fight.cpu.map((c) => c?.level ?? null)).toEqual([null, "hard"]);
     finish(1, [1, 2, 2]);
     expect(d.m.scene.debug?.()).toMatchObject({ next: null, item: "NEW CUP" });
@@ -209,6 +223,48 @@ describe("Office Cup", () => {
     d.press(0, BUTTON_DOWN);
     d.press(0, P);
     expect(d.scene).toBe("title");
+  });
+  it("watches a full all-CPU Cup and advances the correct seats in mirror bouts", async () => {
+    const f = fakes();
+    f.services.createCpu = createCpu;
+    const d = new Driver(f);
+    d.titlePick(5);
+    d.press(0, BUTTON_RIGHT);
+    for (let i = 0; i < 4; i++) d.press(0, BUTTON_DOWN);
+    d.press(0, BUTTON_RIGHT);
+    d.press(0, BUTTON_DOWN);
+    d.press(0, BUTTON_RIGHT);
+    expect(d.m.scene.debug?.()).toMatchObject({ action: "allCpu" });
+    d.press(0, P);
+    expect(d.m.scene.debug?.()).toMatchObject({
+      level: "hard",
+      slots: [{ cpu: true, slug: "julien-hovan" }, ...Array.from({ length: 3 }, () => ({ cpu: true, slug: null }))],
+    });
+    d.press(0, BUTTON_LEFT);
+    d.press(0, P);
+    const winners: (number | null)[] = [null, null, null];
+    for (const [bout, label] of ["SEMIFINAL A", "SEMIFINAL B", "FINAL"].entries()) {
+      expect(d.m.scene.debug?.()).toMatchObject({ item: `WATCH ${label}`, winners });
+      d.idle(100);
+      expect(d.scene).toBe("cupBracket");
+      d.press(0, P);
+      expect(d.m.scene.describe?.()).toContain("CPU vs CPU.");
+      await d.throughVersus();
+      const fight = d.fight;
+      expect(fight.humans).toEqual([]);
+      expect(fight.legends()).toEqual([["CPU HARD"], ["CPU HARD"]]);
+      expect(fight.match.p1.slug).toBe(fight.match.p2.slug);
+      for (let t = 0; t < 40_000 && d.scene === "fight"; t++) d.idle();
+      expect(d.scene).toBe("results");
+      const winnerSeat = fight.state.round.wins[0] === 2 ? 0 : 1;
+      const entrant = fight.match.cup?.entrants[winnerSeat];
+      if (entrant === undefined) throw new Error("Cup fight missing its entrant ID");
+      expect(d.m.scene.describe?.()).toContain(`entrant ${entrant + 1}`);
+      winners[bout] = entrant;
+      d.press(0, P);
+    }
+    expect(d.m.scene.debug?.()).toMatchObject({ item: "NEW CUP", next: null, winners });
+    expect(d.m.scene.describe?.()).toContain(`entrant ${Number(winners[2]) + 1}, wins the Office Cup`);
   });
 });
 
@@ -334,6 +390,76 @@ describe("scene flow (A5, R5)", () => {
     d.press(0, P);
     expect(f.scenes).toEqual(["title", "select"]);
     expect(f.ui).toEqual(["move", "confirm"]);
+  });
+});
+
+describe("CPU spectator", () => {
+  it("backs out of the mode choice and then lets one player pick two CPUs and an arena", async () => {
+    const f = fakes([BUTTON_LEFT, P]);
+    const d = new Driver(f);
+    d.press(0, P);
+    expect(d.m.scene.debug?.()).toMatchObject({ item: "PLAY VS CPU" });
+    d.press(0, K);
+    expect(d.scene).toBe("title");
+    d.press(0, P);
+    d.press(0, BUTTON_DOWN);
+    d.press(0, P);
+    expect(d.select.mode).toBe("watch");
+    expect(d.select.tiles[d.select.cursor[1]]).toBe("random");
+    d.press(0, P);
+    d.press(0, P);
+    d.press(0, BUTTON_RIGHT);
+    d.press(0, P);
+    d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    d.press(0, BUTTON_RIGHT);
+    d.press(0, K);
+    expect(d.select.mode).toBe("watch");
+    expect(d.select.level).toBe("hard");
+    d.press(0, P);
+    d.press(0, P);
+    d.press(0, P);
+    await d.throughVersus();
+    const fight = d.fight;
+    const match = fight.match;
+    expect(match.stageId).toBe("rooftop");
+    expect(fight.humans).toEqual([]);
+    expect(fight.spectator).toBe(true);
+    expect(fight.describe()).toContain("CPU vs CPU.");
+    expect(fight.legends()).toEqual([["CPU HARD"], ["CPU HARD"]]);
+    expect(f.cpus.map(({ level, player, seed }) => [level, player, seed])).toEqual([["hard", 0, 7], ["hard", 1, 7]]);
+    expect(fight.inputsFor({ held: [BUTTON_RIGHT | P, BUTTON_UP | K], pressed: [0, 0], nav: [0, 0], escape: false })).toEqual([BUTTON_LEFT, P]);
+    const frame = fight.state.frame;
+    d.escape();
+    expect(d.scene).toBe("pause");
+    d.idle(20);
+    expect(fight.state.frame).toBe(frame);
+    d.press(0, P);
+    expect(d.fight).toBe(fight);
+    d.press(0, BUTTON_START);
+    expect(d.scene).toBe("pause");
+    d.press(0, K);
+
+    const finishMirror = () => {
+      const r = d.fight.state.round;
+      r.wins = [1, 2];
+      r.phase = "matchover";
+      r.phaseFrame = RESULTS_DELAY;
+      d.idle();
+      expect(d.scene).toBe("results");
+      expect(d.m.scene.describe?.()).toContain("CPU 2, Julien H., wins");
+    };
+    finishMirror();
+    d.press(0, P);
+    expect(d.fight).not.toBe(fight);
+    expect(d.fight.match).toMatchObject(match);
+    expect(d.fight.spectator).toBe(true);
+    finishMirror();
+    d.press(0, BUTTON_DOWN);
+    d.press(0, P);
+    expect(d.select.mode).toBe("watch");
+    expect(d.select.level).toBe("hard");
+    expect(d.select.cursor[0]).toBe(d.select.cursor[1]);
   });
 });
 
@@ -608,18 +734,106 @@ describe("roster", () => {
     d.press(0, P);
     d.press(1, P);
     d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    d.m.scene.render(ctx, 10);
+    expect(drawn.map((t) => t.text)).toContain("SELECT STAGE");
+    expect(drawn.map((t) => t.text)).toContain("OPEN-PLAN OFFICE");
+    for (const t of drawn) expect(t.y).toBeLessThan(360);
+
+    drawn.length = 0;
+    d.press(0, BUTTON_RIGHT); // Rooftop Terrace
+    d.press(0, P);
     expect(d.scene).toBe("versus");
     d.m.scene.render(ctx, 20);
     const versusTexts = drawn.map((t) => t.text);
     expect(versusTexts).toContain("BALANCED CORE");
     expect(versusTexts).toContain("DATA ORB / RISING COMMIT");
+    expect(versusTexts).toContain("ARENA: ROOFTOP TERRACE");
     for (const t of drawn) expect(t.y).toBeLessThan(360);
 
     await d.throughVersus();
+    expect(d.fight.match.stageId).toBe("rooftop");
     d.fightToResults();
     drawn.length = 0;
     d.m.scene.render(ctx, 0);
     expect(drawn.map((t) => t.text)).toContain("CLEAN GREEN CHECKS ACROSS THE BOARD.");
+  });
+
+  it("stage select supports browsing all 6 arenas + random, back-to-select, rematch preservation, and clean footer when full roster is playable (spec 021)", async () => {
+    const f = fakes();
+    const allPlayable = new Set(getPeople().map((p) => p.slug));
+    const d = new Driver({ ...f, services: { ...f.services, playable: () => allPlayable } });
+    const drawn: string[] = [];
+    const ctx = {
+      font: "",
+      textAlign: "left",
+      textBaseline: "top",
+      fillStyle: "",
+      globalAlpha: 1,
+      filter: "",
+      imageSmoothingEnabled: false,
+      save() {},
+      restore() {},
+      translate() {},
+      scale() {},
+      fillRect() {},
+      drawImage() {},
+      createLinearGradient: () => ({ addColorStop() {} }),
+      fillText(s: string) {
+        drawn.push(s);
+      },
+    } as unknown as CanvasRenderingContext2D;
+
+    d.titlePick(1); // VS PLAYER
+    d.m.scene.render(ctx, 0);
+    expect(drawn).not.toContain("DIMMED: COMING SOON");
+    expect(drawn).toContain("40 FIGHTERS READY   6 ARENAS");
+
+    d.press(0, P);
+    d.press(1, P);
+    d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    expect(d.m.scene.debug?.()).toMatchObject({
+      under: "office",
+      stages: ["office", "rooftop", "server-vault", "espresso-lounge", "metro-platform", "cardinal-plaza", "random"],
+    });
+
+    // Browse forward to server-vault, then cancel back to character select: picks stay highlighted.
+    d.press(0, BUTTON_RIGHT);
+    d.press(0, BUTTON_RIGHT);
+    expect(d.m.scene.debug?.()).toMatchObject({ under: "server-vault" });
+    d.press(0, K);
+    expect(d.scene).toBe("select");
+    d.press(0, P);
+    d.press(1, P);
+    d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    expect(d.m.scene.debug?.()).toMatchObject({ under: "server-vault" });
+
+    // Confirm server-vault -> fight -> results -> rematch keeps server-vault.
+    d.press(0, P);
+    await d.throughVersus();
+    expect(d.fight.match.stageId).toBe("server-vault");
+    d.fightToResults();
+    d.press(0, P); // REMATCH
+    expect(d.fight.match.stageId).toBe("server-vault");
+
+    // Pick random stage: random() = 0.5 -> index 3 (espresso-lounge).
+    d.escape();
+    d.press(0, BUTTON_DOWN);
+    d.press(0, BUTTON_DOWN);
+    d.press(0, BUTTON_DOWN);
+    d.press(0, P); // QUIT TO SELECT
+    expect(d.scene).toBe("select");
+    d.press(0, P);
+    d.press(1, P);
+    d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    for (let i = 0; i < 4; i++) d.press(0, BUTTON_RIGHT);
+    expect(d.m.scene.debug?.()).toMatchObject({ under: "random" });
+    d.press(0, P);
+    await d.throughVersus();
+    expect(d.fight.match.stageId).toBe("espresso-lounge");
   });
 });
 
@@ -776,6 +990,13 @@ describe("app shell (spec 014)", () => {
     touch = true;
     d.press(0, P);
     d.press(1, P);
+    d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    expect(d.m.scene.debug?.()).toMatchObject({ hint: "MOVE: D-PAD   FIGHT: PUNCH   BACK: KICK" });
+    touch = false;
+    expect(d.m.scene.debug?.()).toMatchObject({ hint: "LEFT / RIGHT: ARENA   PUNCH: FIGHT   KICK: BACK" });
+    touch = true;
+    d.press(0, P);
     await d.throughVersus();
     // P1 by touch gets no key legend (the buttons are labelled); P2 on the keyboard keeps theirs
     const [l1, l2] = d.fight.legends();
@@ -819,9 +1040,10 @@ describe("app shell (spec 014)", () => {
     expect(seen).toEqual([
       ["title", null, undefined],
       ["select", "versus", undefined],
-      ["versus", "versus", "Julien H. versus Julien H."],
-      ["fight", "versus", "Julien H. versus Julien H."],
-      ["pause", "versus", "Julien H. versus Julien H."],
+      ["stageSelect", "versus", "Open-Plan Office"],
+      ["versus", "versus", "Julien H. versus Julien H. at Open-Plan Office"],
+      ["fight", "versus", "Julien H. versus Julien H. at Open-Plan Office"],
+      ["pause", "versus", "Julien H. versus Julien H. at Open-Plan Office"],
     ]);
   });
 
@@ -835,6 +1057,8 @@ describe("app shell (spec 014)", () => {
     d.press(0, P);
     d.press(1, P);
     d.idle(READY_FRAMES);
+    expect(d.scene).toBe("stageSelect");
+    d.press(0, P);
     await flush();
     expect(errors).toEqual([boom]);
     d.idle(300);

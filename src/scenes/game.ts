@@ -4,18 +4,19 @@
 // ?cpu=easy|normal|hard). window.__game exposes the state for browser checks.
 import { createCpu } from "../ai/cpu";
 import { getPeople, type Person } from "../data/catalog";
+import { DEFAULT_STAGE_ID, type StageDef, type StageId } from "../data/stages";
 import { FixedStepLoop, type LoopStats } from "../engine/loop";
 import { ControlBindings, safeLocalStorage } from "../input/bindings";
 import { createGamepads } from "../input/gamepad";
 import { createKeyboard } from "../input/keyboard";
 import { createInputSampler } from "../input/sampler";
-import { createTouchControls } from "../input/touch";
+import { createTouchControls, type TouchControls } from "../input/touch";
 import { browserClipDeps, loadAltClipSet, loadClipSet, type ClipSet } from "../render/clips";
 import { createDebugOverlay } from "../render/debugOverlay";
 import { loadEffects, type EffectAtlas } from "../render/effects";
 import { HUD_FONT } from "../render/hud";
 import { createScreen, lockLandscapeOnFullscreen, type ScreenFit } from "../render/screen";
-import { stageInfo, type StageInfo } from "../render/stage";
+import { preloadStageArt, stageInfo, type StageInfo } from "../render/stage";
 import { AssetLoadError } from "../shell/failure";
 import { createFullscreen } from "../shell/fullscreen";
 import { hashState } from "../sim/hash";
@@ -117,10 +118,11 @@ async function fontReady(win: Window): Promise<FontState> {
   return Promise.race([font, new Promise<FontState>((r) => setTimeout(() => r("slow"), 2500))]);
 }
 
-/** Menu art: portraits and preview clips, loaded on first use. A clip set that fails to load is fatal. */
+/** Menu art: portraits, preview clips, and stage thumbnails, loaded on first use. A clip set that fails to load is fatal. */
 class BrowserArt implements SceneArt {
   private readonly portraits = new Map<string, HTMLImageElement | null>();
   private readonly sets = new Map<string, ClipSet | null>();
+  private readonly stageThumbs = new Map<string, HTMLImageElement | null>();
 
   constructor(private readonly onError: (err: unknown) => void) {}
 
@@ -144,6 +146,25 @@ class BrowserArt implements SceneArt {
     }
     return this.sets.get(key) ?? null;
   }
+
+  stageThumb(stage: StageDef): HTMLImageElement | null {
+    if (!this.stageThumbs.has(stage.id)) {
+      this.stageThumbs.set(stage.id, null);
+      void loadImage(stage.thumbUrl).then((img) => this.stageThumbs.set(stage.id, img));
+    }
+    return this.stageThumbs.get(stage.id) ?? null;
+  }
+}
+
+/** Updates which touch controls are shown for the active scene (spec 015, spec 022). */
+export function syncTouchForScene(
+  touch: Pick<TouchControls, "setPauseShown" | "setPlayControlsShown"> | null | undefined,
+  name: SceneName,
+  spectator: boolean,
+): void {
+  if (!touch) return;
+  touch.setPauseShown(name === "fight" || name === "pause");
+  touch.setPlayControlsShown(!(name === "fight" && spectator));
 }
 
 export async function startGame(options: GameOptions): Promise<GameHandle> {
@@ -218,23 +239,30 @@ export async function startGame(options: GameOptions): Promise<GameHandle> {
     options.onFatal?.(err);
   };
 
-  async function loadFightAssets(p1: Person, p2: Person): Promise<FightAssets> {
+  async function loadFightAssets(
+    p1: Person,
+    p2: Person,
+    stageId: StageId = DEFAULT_STAGE_ID,
+    waitForStage = true,
+  ): Promise<FightAssets> {
     effects ??= loadEffectsOrFail();
     const mirror = p1.slug === p2.slug;
-    const [s1, s2, fx, i1, i2] = await Promise.all([
+    const [s1, s2, fx, i1, i2, stageArt] = await Promise.all([
       named(fighterArt(p1), loadClipSet(p1)),
       named(fighterArt(p2), mirror ? loadAltClipSet(p2) : loadClipSet(p2)),
       effects,
       loadImage(p1.portraitUrl),
       loadImage(p2.portraitUrl),
+      waitForStage ? preloadStageArt(stageId) : Promise.resolve(null),
     ]);
-    return { clipSets: [s1, s2], effects: fx, portraits: [i1, i2] };
+    if (!waitForStage) void preloadStageArt(stageId);
+    return { clipSets: [s1, s2], effects: fx, portraits: [i1, i2], stage: stageArt };
   }
   // A fight from the URL starts loading its art at once, while the font loads (spec 013 R3).
   const direct = pick.direct ? matchFromPick(pick) : null;
-  let early: { p1: string; p2: string; assets: Promise<FightAssets> } | null = null;
+  let early: { p1: string; p2: string; stageId: StageId; assets: Promise<FightAssets> } | null = null;
   if (direct) {
-    early = { p1: direct.p1.slug, p2: direct.p2.slug, assets: loadFightAssets(direct.p1, direct.p2) };
+    early = { p1: direct.p1.slug, p2: direct.p2.slug, stageId: direct.stageId, assets: loadFightAssets(direct.p1, direct.p2, direct.stageId, false) };
     early.assets.catch(() => {}); // the versus scene reports a failure when it takes the promise
   }
 
@@ -242,13 +270,13 @@ export async function startGame(options: GameOptions): Promise<GameHandle> {
     people,
     bindings,
     playable: () => playable,
-    loadFight(p1, p2): Promise<FightAssets> {
-      if (early && early.p1 === p1.slug && early.p2 === p2.slug) {
+    loadFight(p1, p2, stageId = DEFAULT_STAGE_ID, waitForStage = true): Promise<FightAssets> {
+      if (early && early.p1 === p1.slug && early.p2 === p2.slug && early.stageId === stageId) {
         const { assets } = early;
         early = null;
         return assets;
       }
-      return loadFightAssets(p1, p2);
+      return loadFightAssets(p1, p2, stageId, waitForStage);
     },
     hasPad: (player) => pads.has(player),
     heldKeys: () => keyboard.held(),
@@ -260,9 +288,9 @@ export async function startGame(options: GameOptions): Promise<GameHandle> {
     prefersReducedMotion: win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
     hooks: {
       ...options.hooks,
-      scene(name, mode, detail) {
-        touch?.setPauseShown(name === "fight" || name === "pause");
-        options.hooks?.scene?.(name, mode, detail);
+      scene(name, mode, detail, stageId) {
+        syncTouchForScene(touch, name, manager?.fight?.spectator === true);
+        options.hooks?.scene?.(name, mode, detail, stageId);
       },
     },
     fullscreen,

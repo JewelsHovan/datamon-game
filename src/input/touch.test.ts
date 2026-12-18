@@ -14,8 +14,10 @@ import type { GamepadSource } from "./gamepad";
 import { createKeyboard, type KeyTarget } from "./keyboard";
 import { KEYBOARD_BINDINGS } from "./keymap";
 import { createInputSampler } from "./sampler";
+import { syncTouchForScene } from "../scenes/game";
 import {
   canvasRectToCss,
+  createTouchControls,
   DPAD_DEAD_ZONE,
   dpadBits,
   HUD_BARS,
@@ -298,5 +300,199 @@ describe("Pause in a letterbox (R1, QA 2026-11-12 F2)", () => {
     const { spot, fit } = where(1000, h);
     expect(fit.top).toBeLessThan(PAUSE_MIN + 2 * PAUSE_GAP);
     expect(spot).toBe("stage");
+  });
+});
+
+// --- DOM controls & spectator visibility (spec 022 R3, A4) -----------------
+
+interface FakeEl {
+  className: string;
+  hidden: boolean;
+  textContent: string;
+  dataset: Record<string, string>;
+  style: Record<string, string>;
+  children: FakeEl[];
+  ownerDocument: unknown;
+  classList: {
+    toggle(name: string, force?: boolean): boolean;
+    contains(name: string): boolean;
+  };
+  appendChild(child: FakeEl): FakeEl;
+  setAttribute(name: string, value: string): void;
+  addEventListener(type: string, fn: (e: PointerEvent) => void): void;
+  removeEventListener(type: string, fn: (e: PointerEvent) => void): void;
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number };
+  setPointerCapture(): void;
+  dispatch(type: string, event?: Partial<PointerEvent>): void;
+}
+
+function fakeTouchEnv(coarse = true) {
+  const classesOf = (el: FakeEl) => new Set(el.className.split(/\s+/).filter(Boolean));
+  const winListeners = new Map<string, ((e: PointerEvent) => void)[]>();
+  const makeEl = (): FakeEl => {
+    const listeners = new Map<string, ((e: PointerEvent) => void)[]>();
+    const el: FakeEl = {
+      className: "",
+      hidden: false,
+      textContent: "",
+      dataset: {},
+      style: {},
+      children: [],
+      ownerDocument: null,
+      classList: {
+        toggle(name, force) {
+          const set = classesOf(el);
+          const next = force ?? !set.has(name);
+          if (next) set.add(name);
+          else set.delete(name);
+          el.className = [...set].join(" ");
+          return next;
+        },
+        contains(name) {
+          return classesOf(el).has(name);
+        },
+      },
+      appendChild(child) {
+        el.children.push(child);
+        return child;
+      },
+      setAttribute() {},
+      addEventListener(type, fn) {
+        listeners.set(type, [...(listeners.get(type) ?? []), fn]);
+      },
+      removeEventListener(type, fn) {
+        listeners.set(
+          type,
+          (listeners.get(type) ?? []).filter((f) => f !== fn),
+        );
+      },
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+      setPointerCapture() {},
+      dispatch(type, event = {}) {
+        const e = { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 50, preventDefault() {}, ...event } as PointerEvent;
+        for (const fn of listeners.get(type) ?? []) fn(e);
+      },
+    };
+    return el;
+  };
+  const doc = {
+    createElement() {
+      const el = makeEl();
+      el.ownerDocument = doc;
+      return el;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const root = makeEl();
+  root.ownerDocument = doc;
+  const win = {
+    matchMedia: () => ({ matches: coarse }),
+    addEventListener(type: string, fn: (e: PointerEvent) => void) {
+      winListeners.set(type, [...(winListeners.get(type) ?? []), fn]);
+    },
+    removeEventListener(type: string, fn: (e: PointerEvent) => void) {
+      winListeners.set(
+        type,
+        (winListeners.get(type) ?? []).filter((f) => f !== fn),
+      );
+    },
+  };
+  const touchWin = (type: string, event: Partial<PointerEvent> = {}) => {
+    const e = { pointerId: 1, pointerType: "touch", clientX: 50, clientY: 50, preventDefault() {}, ...event } as PointerEvent;
+    for (const fn of winListeners.get(type) ?? []) fn(e);
+  };
+  const controls = createTouchControls(root as unknown as HTMLElement, win as unknown as Window);
+  const byControl = (name: string) => root.children.find((c) => c.dataset.control === name)!;
+  return { root, controls, byControl, touchWin };
+}
+
+describe("spectator touch visibility (spec 022 R3, A4)", () => {
+  const playNames = ["dpad", "punch", "kick", "special", "throw"] as const;
+
+  it("shows Pause only in an active CPU-only fight and restores menu/combat controls everywhere else", () => {
+    const { root, controls, byControl } = fakeTouchEnv(true);
+    const pause = byControl("pause");
+    const shownControls = () => (["dpad", ...TOUCH_BUTTONS] as const).filter((n) => !byControl(n).hidden);
+
+    expect(controls.visible).toBe(true);
+    expect(root.hidden).toBe(false);
+    expect(shownControls()).toEqual(["dpad", "punch", "kick", "special", "throw"]);
+
+    // Entering an active CPU-only fight hides movement and combat, leaving Pause alone.
+    syncTouchForScene(controls, "fight", true);
+    expect(controls.visible).toBe(true);
+    expect(root.hidden).toBe(false);
+    expect(shownControls()).toEqual(["pause"]);
+    expect(pause.hidden).toBe(false);
+
+    // Pause restores menu navigation and buttons alongside Pause.
+    syncTouchForScene(controls, "pause", true);
+    expect(shownControls()).toEqual(["dpad", "punch", "kick", "special", "throw", "pause"]);
+
+    // Resuming the CPU-only fight returns to Pause-only.
+    syncTouchForScene(controls, "fight", true);
+    expect(shownControls()).toEqual(["pause"]);
+
+    // Results (and menus) hide Pause and restore menu controls.
+    syncTouchForScene(controls, "results", true);
+    expect(shownControls()).toEqual(["dpad", "punch", "kick", "special", "throw"]);
+
+    // A human fight shows every control including Pause.
+    syncTouchForScene(controls, "fight", false);
+    expect(shownControls()).toEqual(["dpad", "punch", "kick", "special", "throw", "pause"]);
+    controls.dispose();
+  });
+
+  it("releases held play fingers and blocks hidden play controls while keeping Pause usable", () => {
+    const { controls, byControl } = fakeTouchEnv(true);
+    const dpad = byControl("dpad");
+    const punch = byControl("punch");
+    const pause = byControl("pause");
+
+    syncTouchForScene(controls, "pause", true);
+    dpad.dispatch("pointerdown", { pointerId: 1, clientX: 90, clientY: 50 }); // right
+    punch.dispatch("pointerdown", { pointerId: 2 });
+    expect(controls.held()).toBe(BUTTON_RIGHT | BUTTON_PUNCH);
+    expect(dpad.classList.contains("active")).toBe(true);
+    expect(punch.classList.contains("pressed")).toBe(true);
+
+    // Resuming a CPU-only fight while fingers are down releases those bits cleanly.
+    syncTouchForScene(controls, "fight", true);
+    expect(controls.held()).toBe(0);
+    expect(controls.bits()).toBe(0);
+    expect(dpad.classList.contains("active")).toBe(false);
+    expect(dpad.children.find((c) => c.className.includes("touch-knob"))?.style.transform).toBe("");
+    expect(punch.classList.contains("pressed")).toBe(false);
+
+    // Hidden play controls ignore touches, while Pause stays active.
+    for (const name of playNames) expect(byControl(name).hidden).toBe(true);
+    dpad.dispatch("pointerdown", { pointerId: 3, clientX: 10, clientY: 50 });
+    punch.dispatch("pointerdown", { pointerId: 4 });
+    expect(controls.bits()).toBe(0);
+
+    pause.dispatch("pointerdown", { pointerId: 5 });
+    expect(controls.held()).toBe(BUTTON_START);
+    expect(controls.bits()).toBe(BUTTON_START);
+    pause.dispatch("pointerup", { pointerId: 5 });
+    controls.endSample();
+    expect(controls.bits()).toBe(0);
+    controls.dispose();
+  });
+
+  it("on a non-coarse screen, touching mid-spectator-fight reveals Pause only", () => {
+    const { root, controls, byControl, touchWin } = fakeTouchEnv(false);
+    expect(controls.visible).toBe(false);
+    expect(root.hidden).toBe(true);
+
+    syncTouchForScene(controls, "fight", true);
+    expect(controls.visible).toBe(false);
+
+    touchWin("pointerdown", { pointerType: "touch" });
+    expect(controls.visible).toBe(true);
+    expect(root.hidden).toBe(false);
+    expect(byControl("pause").hidden).toBe(false);
+    for (const name of playNames) expect(byControl(name).hidden).toBe(true);
+    controls.dispose();
   });
 });

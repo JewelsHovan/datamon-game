@@ -4,6 +4,7 @@
 // Drawn at the 640x360 internal resolution in the Press Start 2P pixel font.
 import { COMBAT, ROUND, SHIELD } from "../data/combat";
 import type { Person } from "../data/catalog";
+import type { StageDef } from "../data/stages";
 import { keyLabel, type KeyBindings } from "../input/keymap";
 import type { SimEvent, SimState } from "../sim/types";
 import { VIEW_WIDTH } from "./screen";
@@ -39,6 +40,8 @@ export class Hud {
     private readonly portraits: [CanvasImageSource | null, CanvasImageSource | null],
     /** Appended to each name, e.g. "CPU". */
     private readonly tags: [string, string] = ["", ""],
+    /** Active stage metadata, shown briefly under ROUND 1 during the opening intro. */
+    private readonly stage: StageDef | null = null,
   ) {}
 
   onEvents(events: readonly SimEvent[]): void {
@@ -94,7 +97,7 @@ export class Hud {
   /** Key legend lines per player, drawn under the bars when draw() is asked to. */
   legends: [readonly string[] | null, readonly string[] | null] = [null, null];
 
-  draw(ctx: CanvasRenderingContext2D, state: SimState, showLegends = false): void {
+  draw(ctx: CanvasRenderingContext2D, state: SimState, showLegends = false, spectator = false): void {
     ctx.save();
     ctx.textBaseline = "top";
     for (const i of [0, 1] as const) this.drawBar(ctx, state, i);
@@ -109,6 +112,10 @@ export class Hud {
     }
     if (state.round.training) {
       text(ctx, "TRAINING", VIEW_WIDTH / 2, 50, 8, "#9fb8d8", "center");
+    } else if (spectator) {
+      ctx.fillStyle = "#0d0c22";
+      ctx.fillRect(VIEW_WIDTH / 2 - 48, 47, 96, 15);
+      text(ctx, "CPU VS CPU", VIEW_WIDTH / 2, 50, 8, "#ffc94a", "center");
     }
     ctx.restore();
   }
@@ -242,6 +249,10 @@ export class Hud {
       return;
     }
     if (line) text(ctx, line, VIEW_WIDTH / 2, 130 - Math.round(size / 2), size, color, "center");
+    if (this.stage && r.phase === "intro" && r.number === 1 && !r.training && r.phaseFrame < 60) {
+      text(ctx, this.stage.name.toUpperCase(), VIEW_WIDTH / 2, 156, 8, this.stage.accent, "center");
+      text(ctx, this.stage.subtitle, VIEW_WIDTH / 2, 169, 8, "#aeaadc", "center");
+    }
   }
 
   private drawCombo(ctx: CanvasRenderingContext2D, i: 0 | 1): void {

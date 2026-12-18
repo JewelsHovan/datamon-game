@@ -104,6 +104,11 @@ export class TouchState implements TouchSource {
     this.latched = 0;
   }
 
+  /** Clears latched bits matching `mask` (e.g. when hiding a subset of controls). */
+  clearLatched(mask: number): void {
+    this.latched &= ~mask;
+  }
+
   /** Lifts every finger and clears the latch (controls hidden). */
   reset(): void {
     this.fingers.clear();
@@ -235,6 +240,8 @@ export interface TouchControls extends TouchSource {
   hide(): void;
   /** Pause shows only in a fight and its pause menu (on menus Start just confirms, as Punch does). */
   setPauseShown(shown: boolean): void;
+  /** Movement and combat controls (d-pad, Punch, Kick, Special, Throw) hide during CPU-only fights. */
+  setPlayControlsShown(shown: boolean): void;
   /** Positions the controls for the current fit. */
   layout(width: number, height: number, canvas: ScreenFit, insets: Insets): void;
   /** Bits held by fingers right now (no latch), for checks. */
@@ -266,6 +273,7 @@ export function createTouchControls(root: HTMLElement, win: Window = window): To
   const coarse = win.matchMedia?.("(pointer: coarse)").matches ?? false;
   let touchDevice = coarse;
   let visible = false;
+  let playShown = true;
   let last: { width: number; height: number; canvas: ScreenFit; insets: Insets } | null = null;
 
   const make = (cls: string, parent: HTMLElement, tag = "div"): HTMLElement => {
@@ -337,6 +345,7 @@ export function createTouchControls(root: HTMLElement, win: Window = window): To
   };
 
   const onDpadDown = (e: PointerEvent) => {
+    if (!visible || !playShown) return;
     capture(dpad, e.pointerId);
     dpadFingers.add(e.pointerId);
     moveDpad(e);
@@ -356,6 +365,7 @@ export function createTouchControls(root: HTMLElement, win: Window = window): To
 
   for (const [name, btn] of buttons) {
     btn.addEventListener("pointerdown", (e) => {
+      if (!visible || btn.hidden) return;
       capture(btn, e.pointerId);
       buttonFingers.set(e.pointerId, name);
       state.set(e.pointerId, TOUCH_BUTTON_BITS[name]);
@@ -375,6 +385,15 @@ export function createTouchControls(root: HTMLElement, win: Window = window): To
   root.addEventListener("contextmenu", prevent);
   doc.addEventListener("gesturestart", prevent);
 
+  const releaseButtons = (match: (name: TouchButton) => boolean, latchMask: number) => {
+    for (const [id, name] of buttonFingers) {
+      if (!match(name)) continue;
+      buttonFingers.delete(id);
+      state.release(id);
+    }
+    state.clearLatched(latchMask);
+  };
+
   const controls: TouchControls = {
     get visible() {
       return visible;
@@ -392,12 +411,25 @@ export function createTouchControls(root: HTMLElement, win: Window = window): To
       const pause = buttons.get("pause")!;
       if (pause.hidden === !shown) return;
       pause.hidden = !shown;
-      for (const [id, name] of buttonFingers) {
-        if (name !== "pause" || shown) continue;
-        buttonFingers.delete(id);
-        state.release(id);
+      if (!shown) {
+        releaseButtons((name) => name === "pause", TOUCH_BUTTON_BITS.pause);
+        paint();
       }
-      paint();
+    },
+    setPlayControlsShown(shown) {
+      if (playShown === shown) return;
+      playShown = shown;
+      dpad.hidden = !shown;
+      for (const [name, btn] of buttons) {
+        if (name !== "pause") btn.hidden = !shown;
+      }
+      if (!shown) {
+        for (const id of dpadFingers) state.release(id);
+        dpadFingers.clear();
+        releaseButtons((name) => name !== "pause", ~TOUCH_BUTTON_BITS.pause);
+        knob.style.transform = "";
+        paint();
+      }
     },
     held: () => (visible ? state.held() : 0),
     show() {

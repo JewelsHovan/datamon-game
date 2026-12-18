@@ -25,7 +25,7 @@ export class ResultsScene implements Scene {
 
   step(input: MenuInput): void {
     const match = this.fight.match;
-    const r = this.menu.step(input, match.cup ? undefined : this.fight.humans);
+    const r = this.menu.step(input, this.fight.menuPlayers);
     if (r === null) return;
     if (match.cup) this.m.toCupBracket(match.cup.bracket);
     else if (r === 0) this.m.toFight({ ...match, seed: this.m.services.newSeed() }, this.fight.assets);
@@ -47,7 +47,7 @@ export class ResultsScene implements Scene {
     ctx.drawImage(set.atlas, f.x, f.y, f.w, f.h, Math.round(VIEW_WIDTH / 2 - f.ax), 250 - f.ay, f.w, f.h);
     const title = match.cup
       ? `#${match.cup.entrants[w] + 1} ${match.cup.bout === 2 ? "WINS THE CUP" : "ADVANCES"}`
-      : cpuWon ? "CPU WINS" : `PLAYER ${w + 1} WINS`;
+      : this.fight.spectator ? `CPU ${w + 1} WINS` : cpuWon ? "CPU WINS" : `PLAYER ${w + 1} WINS`;
     text(ctx, title, VIEW_WIDTH / 2, 16, 16, PLAYER_COLORS[w], "center");
     text(ctx, person.shortName.toUpperCase(), VIEW_WIDTH / 2, 38, 16, GOLD, "center");
     const wins = this.fight.state.round.wins;
@@ -66,6 +66,7 @@ export class ResultsScene implements Scene {
     const match = this.fight.match;
     const person = this.winner === 0 ? match.p1 : match.p2;
     const who = match.cup ? `entrant ${match.cup.entrants[this.winner] + 1}, ${person.shortName},`
+      : this.fight.spectator ? `CPU ${this.winner + 1}, ${person.shortName},`
       : this.fight.cpu[this.winner] ? `the CPU, ${person.shortName},` : `player ${this.winner + 1}, ${person.shortName},`;
     const [a, b] = this.fight.state.round.wins;
     return `${who} wins ${Math.max(a, b)} to ${Math.min(a, b)}`;

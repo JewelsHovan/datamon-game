@@ -5,12 +5,12 @@ import { moveLabel, text } from "../render/hud";
 import { VIEW_HEIGHT, VIEW_WIDTH } from "../render/screen";
 import { GUIDE_ITEM } from "./guide";
 import type { GameMode, MenuInput, Scene, SceneManager } from "./manager";
-import { drawBackdrop, FULLSCREEN_ITEM, GOLD, INK, Menu } from "./ui";
+import { drawBackdrop, drawPanel, FULLSCREEN_ITEM, GOLD, INK, Menu } from "./ui";
 
 export const TITLE_ITEMS = ["VS CPU", "VS PLAYER", "TRAINING", "CONTROLS", GUIDE_ITEM, "OFFICE CUP"] as const;
 /** The title's hint on touch (QA 2026-11-12 F3), in place of the keys and the gamepad line. */
 export const TOUCH_TITLE_HINT = "MOVE: D-PAD   CONFIRM: PUNCH   BACK: KICK";
-const MODES: Readonly<Record<string, GameMode>> = { "VS CPU": "cpu", "VS PLAYER": "versus", TRAINING: "training" };
+const MODES: Readonly<Partial<Record<string, GameMode>>> = { "VS PLAYER": "versus", TRAINING: "training" };
 
 /** The title menu: FULLSCREEN comes last, and only when the page can go fullscreen. */
 export function titleItems(fullscreen: boolean): readonly string[] {
@@ -30,7 +30,8 @@ export class TitleScene implements Scene {
     if (r === null || r === "back") return;
     const item = this.menu.items[r]!;
     const mode = MODES[item];
-    if (mode) this.m.toSelect(mode);
+    if (item === "VS CPU") this.m.toCpuChoice();
+    else if (mode) this.m.toSelect(mode);
     else if (item === FULLSCREEN_ITEM) this.m.toggleFullscreen();
     else if (item === "OFFICE CUP") this.m.toCupSetup();
     else if (item === GUIDE_ITEM) this.m.toGuide(this);
@@ -66,5 +67,39 @@ export class TitleScene implements Scene {
 
   debug(): Record<string, unknown> {
     return { index: this.menu.index, item: this.menu.selected, items: [...this.menu.items], hints: this.hints() };
+  }
+}
+
+export class CpuChoiceScene implements Scene {
+  readonly name = "cpuChoice" as const;
+  readonly menu: Menu;
+
+  constructor(private readonly m: SceneManager) {
+    this.menu = new Menu(["PLAY VS CPU", "WATCH CPU VS CPU"], m.services.hooks);
+  }
+
+  step(input: MenuInput): void {
+    const action = this.menu.step(input);
+    if (action === "back") this.m.toTitle();
+    else if (action !== null) this.m.toSelect(action === 0 ? "cpu" : "watch");
+  }
+
+  render(ctx: CanvasRenderingContext2D, frame: number): void {
+    drawBackdrop(ctx, frame);
+    text(ctx, "VS CPU", 320, 74, 24, GOLD, "center");
+    const watching = this.menu.index === 1;
+    drawPanel(ctx, 110, 126, 420, 125, watching ? "#4aa8ff" : "#ffc94a");
+    this.menu.draw(ctx, 320, 148, frame, 16, 31);
+    text(ctx, watching ? "PICK BOTH FIGHTERS AND WATCH" : "TAKE ON A CPU OPPONENT", 320, 225, 8, INK, "center");
+    if (this.m.touchHints) text(ctx, TOUCH_TITLE_HINT, 320, 314, 8, INK, "center");
+    else text(ctx, "ENTER: CONFIRM   ESC: BACK", 320, 314, 8, INK, "center");
+  }
+
+  debug(): Record<string, unknown> {
+    return { index: this.menu.index, item: this.menu.selected, items: this.menu.labels };
+  }
+
+  describe(): string {
+    return "Choose Play vs CPU or Watch CPU vs CPU.";
   }
 }

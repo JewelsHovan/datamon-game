@@ -5,6 +5,7 @@
 // Spec 015: the touch controls and the rotate screen live in index.html.
 import { createPageAnnouncer } from "./a11y/announcer";
 import { bindAudioControls, createAudio } from "./audio";
+import { resolveStage } from "./data/stages";
 import { startGame } from "./scenes/game";
 import { showFailure } from "./shell/failure";
 
@@ -41,9 +42,9 @@ try {
         announcer.simEvents(events, state);
       },
       ui: (kind) => audio.ui(kind),
-      scene: (name, mode, detail) => {
-        if (name === "fight" || name === "versus") audio.music("fight");
-        else if (name === "title" || name === "select" || name === "results") audio.music("select");
+      scene: (name, mode, detail, stageId) => {
+        if (name === "fight" || name === "versus") audio.music(resolveStage(stageId).music);
+        else if (name === "title" || name === "select" || name === "stageSelect" || name === "results") audio.music("select");
         announcer.scene(name, mode, detail);
       },
     },

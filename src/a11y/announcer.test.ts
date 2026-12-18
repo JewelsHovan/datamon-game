@@ -42,6 +42,7 @@ describe("canvas label (R5)", () => {
   it("names the game and the screen", () => {
     expect(canvasLabel("title", null)).toBe("Compass: Cardinal Clash, title screen");
     expect(canvasLabel("select", "cpu")).toBe("Compass: Cardinal Clash, VS CPU character select");
+    expect(canvasLabel("stageSelect", "versus", "Rooftop Terrace")).toBe("Compass: Cardinal Clash, stage select: Rooftop Terrace");
     expect(canvasLabel("fight", "versus", "Julien H. versus Felicia G.")).toBe("Compass: Cardinal Clash, fight: Julien H. versus Felicia G.");
     expect(canvasLabel("pause", "versus", "Julien H. versus Felicia G.")).toBe("Compass: Cardinal Clash, paused: Julien H. versus Felicia G.");
   });
@@ -65,6 +66,7 @@ describe("messages (R5)", () => {
   it("screen changes: pause and resume, rematch, nothing extra when a fight starts", () => {
     expect(sceneMessage("title", null, null)).toBe("Title screen.");
     expect(sceneMessage("select", "title", "cpu")).toBe("VS CPU: character select.");
+    expect(sceneMessage("stageSelect", "select", "cpu", "Rooftop Terrace")).toBe("Stage select: Rooftop Terrace.");
     expect(sceneMessage("versus", "select", "versus", "Julien H. versus Felicia G.")).toBe("Julien H. versus Felicia G.");
     expect(sceneMessage("fight", "versus", "versus", "x")).toBeNull();
     expect(sceneMessage("pause", "fight", "versus", "x")).toBe("Paused.");
