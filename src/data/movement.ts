@@ -43,6 +43,23 @@ export const MOVEMENT = Object.freeze({
   pushboxHeightStanding: 8000,
   pushboxHeightCrouching: 5600,
   pushboxHeightAirborne: 6400,
+
+  /**
+   * Walking into an opponent who is not walking back at you pushes them at this percentage of
+   * the walker's speed (1.8 px walk -> 0.9 px push); the walker gives up the rest.
+   */
+  walkPushPct: 50,
+  /**
+   * Most a fighter moves per frame while overlapping pushboxes are pushed apart: 11.5 px, a
+   * quarter of the pushbox. Walks and dashes never reach it, so they separate at once; a deep
+   * landing or a fighter pinned at a wall slides apart over a few frames instead of snapping.
+   */
+  pushResolvePerFrame: 1150,
+  /**
+   * A jumper who lands overlapping the opponent crosses up only when their center is more than
+   * 3 px past the opponent's center; anything closer counts as not past and lands in front.
+   */
+  crossUpMargin: 300,
 });
 
 export type MovementData = typeof MOVEMENT;

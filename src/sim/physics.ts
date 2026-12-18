@@ -72,31 +72,103 @@ function clampToScreen(f: FighterState, previousMid: number): void {
   f.x = clampInt(f.x, previousMid - half, previousMid + half);
 }
 
+function isGrounded(f: FighterState): boolean {
+  return f.y >= MOVEMENT.floorY && !isAirborne(f);
+}
+
 /**
- * Pushes overlapping pushboxes apart horizontally, half each. A fighter
- * against a wall does not move, so the other one takes the whole push.
+ * A forward jump over a grounded opponent: they pass over and separate on landing. Facing does not
+ * turn in the air, so "forward" stays toward the side the jump started from. Neutral and back
+ * jumps keep their body, so a walker cannot slip under them and swap sides.
+ */
+function jumpingOver(jumper: FighterState, other: FighterState): boolean {
+  return isAirborne(jumper) && jumper.vx * jumper.facing > 0 && isGrounded(other);
+}
+
+/**
+ * A neutral or back jump over a grounded opponent never swaps sides: whoever slipped under
+ * near the apex is pushed back out on their own side as the jumper comes down.
+ */
+function holdsSide(jumper: FighterState, other: FighterState): boolean {
+  return isAirborne(jumper) && jumper.vx * jumper.facing <= 0 && isGrounded(other);
+}
+
+/** A jumper in the air or on their touchdown step, whose facing still points at their start side. */
+function isJumper(f: FighterState): boolean {
+  return isAirborne(f) || (f.state === "landing" && f.stateFrame === 0);
+}
+
+/**
+ * Which side of `a` fighter `b` is pushed to: +1 right, -1 left. It is the side
+ * b's center is on, except when the centers are within MOVEMENT.crossUpMargin:
+ * then a jumper goes back to the side they jumped from (their facing, which
+ * only turns once both are on the ground), so only a landing clearly past the
+ * opponent's center crosses up. Between grounded fighters, b goes the way a faces.
+ * A neutral or back jump keeps both on their start sides (holdsSide).
+ */
+function sideOf(a: FighterState, b: FighterState): 1 | -1 {
+  if (holdsSide(a, b)) return a.facing;
+  if (holdsSide(b, a)) return b.facing === 1 ? -1 : 1;
+  const dx = b.x - a.x;
+  if (dx > MOVEMENT.crossUpMargin) return 1;
+  if (dx < -MOVEMENT.crossUpMargin) return -1;
+  if (isJumper(b) && !isJumper(a)) return b.facing === 1 ? -1 : 1;
+  return a.facing;
+}
+
+/** How far `f` can move toward `dir` before reaching a stage wall. */
+function roomToWall(f: FighterState, dir: 1 | -1): number {
+  return dir === 1 ? WALL_RIGHT - f.x : f.x - WALL_LEFT;
+}
+
+/** Walking forward into an opponent who is grounded and not coming the other way. */
+function walksInto(walker: FighterState, other: FighterState, toward: 1 | -1): boolean {
+  return walker.state === "walk_forward" && isGrounded(other) && other.vx * toward >= 0;
+}
+
+/**
+ * Pushes overlapping pushboxes apart horizontally:
+ * - a jumper over a grounded opponent is not pushed until they land (see sideOf);
+ * - walking into an opponent pushes them at MOVEMENT.walkPushPct of the walk speed;
+ * - otherwise the push is split half each;
+ * - a fighter pinned at a wall hands their share to the other one;
+ * - nobody moves more than MOVEMENT.pushResolvePerFrame in one step, so a deep
+ *   overlap (a landing, a corner) slides apart over a few frames.
  */
 function separatePushboxes(a: FighterState, b: FighterState): void {
   if (!pushboxesOverlap(a, b)) return;
-  const dx = b.x - a.x;
-  // Which side b ends up on; on an exact tie, b goes the way a is facing.
-  const side = dx > 0 ? 1 : dx < 0 ? -1 : a.facing;
-  const overlap = MOVEMENT.pushboxWidth - side * dx;
-  const pushA = overlap >> 1;
-  const pushB = overlap - pushA;
-  a.x -= side * pushA;
-  b.x += side * pushB;
-  clampToWalls(a);
-  clampToWalls(b);
+  if (jumpingOver(a, b) || jumpingOver(b, a)) return;
+  const side = sideOf(a, b);
+  const overlap = MOVEMENT.pushboxWidth - side * (b.x - a.x);
 
-  const remaining = MOVEMENT.pushboxWidth - side * (b.x - a.x);
-  if (remaining > 0) {
-    const aAtWall = side === 1 ? a.x === WALL_LEFT : a.x === WALL_RIGHT;
-    if (aAtWall) b.x += side * remaining;
-    else a.x -= side * remaining;
-    clampToWalls(a);
-    clampToWalls(b);
+  let moveA: number;
+  let moveB: number;
+  if (walksInto(a, b, side)) {
+    moveB = Math.min(overlap, Math.floor((Math.abs(a.vx) * MOVEMENT.walkPushPct) / 100));
+    moveA = overlap - moveB;
+  } else if (walksInto(b, a, side === 1 ? -1 : 1)) {
+    moveA = Math.min(overlap, Math.floor((Math.abs(b.vx) * MOVEMENT.walkPushPct) / 100));
+    moveB = overlap - moveA;
+  } else {
+    moveA = overlap >> 1;
+    moveB = overlap - moveA;
   }
+
+  // a moves away from b (toward -side), b away from a (toward side). A wall takes no push.
+  const roomA = roomToWall(a, side === 1 ? -1 : 1);
+  const roomB = roomToWall(b, side);
+  if (moveA > roomA) {
+    moveB += moveA - roomA;
+    moveA = roomA;
+  }
+  if (moveB > roomB) {
+    moveA = Math.min(roomA, moveA + moveB - roomB);
+    moveB = roomB;
+  }
+
+  const cap = MOVEMENT.pushResolvePerFrame;
+  a.x -= side * Math.min(moveA, cap);
+  b.x += side * Math.min(moveB, cap);
 }
 
 /** Screen limit, walls, then pushboxes, in that order. */
