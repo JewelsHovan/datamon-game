@@ -36,9 +36,20 @@ A private artifact shows progress and holds decisions the user can change: https
 - **Apply the user's picks.** At the start of a session, or when the user says "apply my HQ decisions", list `decisions` whose `state` is `decided` or `changed`. Fold each choice (and its `note`) into `docs/game-design.md` and any affected spec, then set `appliedChoice` to the choice and `state` to `applied`. Tell the user what changed.
 - The page itself is `hq/template.html`. Rebuild with `uv run --with pillow python -I hq/build_hq.py` (writes the gitignored `hq/index.html`), then republish with the Artifact tool passing the URL above. Layout changes only; data never goes in the page source.
 
+## Dev loop
+
+Every change ships through a pull request: `/change` -> `/ship` -> `/land`.
+
+- `/change <request>`: when the user asks for a change, use this skill. It puts the change on its own `<type>/<slug>` branch (a worktree if the checkout is dirty or on someone else's branch), implements it, runs `./dm check` (plus `game-qa` for visible changes), commits by path, and hands off.
+- `/ship` (the user types it; never invoke it): pushes, opens the PR, reviews it, and fixes CI failures and comments until it is merged or closed. `/steward` does the same for an existing PR without the review.
+- `/land`: squash-merges the green PR, updates `main` and removes the branch or worktree. `/land --release` then runs `./dm release` and watches the deploy.
+- `/flow`: where things stand and the next command to type (`/flow help` for the cheat sheet).
+
+CI (`.github/workflows/ci.yml`) runs typecheck, test and build on every PR and push to `main`. Merging never deploys; only a `v*` tag does.
+
 ## Workflow
 
-Spec-driven. Specs live in `specs/` (see `specs/README.md`).
+Spec-driven. Specs live in `specs/` (see `specs/README.md`). When `/spec-tackle` finishes, `/change finish` packages its work for `/ship`.
 
 - `/spec-create <idea>`: write a spec with testable acceptance criteria.
 - `/spec-tackle [N]`: implement a ready spec and prove its criteria.
