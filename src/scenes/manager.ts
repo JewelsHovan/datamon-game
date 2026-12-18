@@ -6,6 +6,7 @@
 // builds the browser ones).
 import type { CpuController, CpuLevel } from "../ai/cpu";
 import type { Person } from "../data/catalog";
+import { DEFAULT_STAGE_ID, type StageDef, type StageId } from "../data/stages";
 import type { ControlBindings } from "../input/bindings";
 import { BUTTON_DOWN, BUTTON_LEFT, BUTTON_RIGHT, BUTTON_UP } from "../input/bits";
 import { MENU_KEY_BITS } from "../input/keymap";
@@ -13,6 +14,7 @@ import type { ClipSet } from "../render/clips";
 import type { EffectAtlas } from "../render/effects";
 import { text } from "../render/hud";
 import { VIEW_WIDTH } from "../render/screen";
+import type { StageArt } from "../render/stage";
 import type { InputPair, PlayerIndex, SimEvent, SimState } from "../sim/types";
 import { ControlsScene } from "./controls";
 import { CupBracketScene, CupSetupScene, type Cup } from "./cup";
@@ -22,22 +24,29 @@ import { PauseScene } from "./pause";
 import { ResultsScene } from "./results";
 import type { FighterInfo } from "./roster";
 import { SelectScene } from "./select";
-import { TitleScene } from "./title";
+import { StageSelectScene, type StageSelectDraft } from "./stageSelect";
+import { CpuChoiceScene, TitleScene } from "./title";
 import { VersusScene } from "./versus";
 import type { Players } from "./ui";
 
-export type SceneName = "title" | "select" | "versus" | "fight" | "pause" | "results" | "controls" | "guide" | "cupSetup" | "cupBracket";
+export type SceneName = "title" | "cpuChoice" | "select" | "stageSelect" | "versus" | "fight" | "pause" | "results" | "controls" | "guide" | "cupSetup" | "cupBracket";
 
-/** VS CPU (P2 is the CPU), VS PLAYER (two humans), or free training. */
-export type GameMode = "cpu" | "versus" | "training";
+/** Human vs CPU, CPU vs CPU, two humans, or free training. */
+export type GameMode = "cpu" | "watch" | "versus" | "training";
+
+export function isCpuMode(mode: GameMode): boolean {
+  return mode === "cpu" || mode === "watch";
+}
 
 export interface Match {
   mode: GameMode;
   p1: Person;
   p2: Person;
-  /** Difficulty of the CPU in P2's slot (VS CPU only). */
+  /** Standalone CPU difficulty (shared by both fighters in watch mode). */
   cpuLevel: CpuLevel | null;
   seed: number;
+  /** Selected arena (spec 021); defaults to Open-Plan Office when omitted. */
+  stageId: StageId;
   cup?: { bracket: Cup; bout: 0 | 1 | 2; entrants: readonly [number, number]; cpu: readonly [CpuLevel | null, CpuLevel | null]; label: string };
 }
 
@@ -46,12 +55,15 @@ export interface FightAssets {
   clipSets: [ClipSet, ClipSet];
   effects: EffectAtlas | null;
   portraits: [CanvasImageSource | null, CanvasImageSource | null];
+  /** Preloaded stage art for zero-flash Round 1 start (optional in headless tests). */
+  stage?: StageArt | null;
 }
 
 /** Render-only art for menus; lazily loaded, null while loading. */
 export interface SceneArt {
   portrait(person: Person): CanvasImageSource | null;
   clips(person: Person, alt: boolean): ClipSet | null;
+  stageThumb?(stage: StageDef): CanvasImageSource | null;
 }
 
 /** Presentation hooks (audio wiring point). None of them can change the flow. */
@@ -61,10 +73,10 @@ export interface GameHooks {
   /** Menu cursor moves, confirms and backs, e.g. audio.ui(kind). */
   ui?(kind: "move" | "confirm" | "back"): void;
   /**
-   * The scene changed, e.g. audio.music(name === "fight" ? "fight" : ...). `detail` is the
-   * scene's own words for screen readers (Scene.describe), e.g. "Julien H. versus Felicia G.".
+   * The scene changed, e.g. audio.music(name === "fight" ? ...). `detail` is the
+   * scene's own words for screen readers (Scene.describe); `stageId` names the active arena.
    */
-  scene?(name: SceneName, mode: GameMode | null, detail?: string): void;
+  scene?(name: SceneName, mode: GameMode | null, detail?: string, stageId?: StageId): void;
 }
 
 /** Page fullscreen (spec 014, src/shell/fullscreen.ts). */
@@ -78,7 +90,7 @@ export interface GameServices {
   readonly bindings: ControlBindings;
   /** Slugs known to be playable so far (grows while manifests are checked). */
   playable(): ReadonlySet<string>;
-  loadFight(p1: Person, p2: Person): Promise<FightAssets>;
+  loadFight(p1: Person, p2: Person, stageId?: StageId, waitForStage?: boolean): Promise<FightAssets>;
   /** Whether a player has a gamepad assigned (their key legend shows pad buttons). */
   hasPad(player: PlayerIndex): boolean;
   /** Key codes held right now (the controls screen waits for a captured key's release). */
@@ -155,13 +167,14 @@ export class SceneManager {
   private escape = false;
   private readonly menuTapped = new Set<string>();
   private mode: GameMode | null = null;
+  private activeStageId: StageId = DEFAULT_STAGE_ID;
 
   constructor(readonly services: GameServices) {}
 
   go(scene: Scene): void {
     this.menuTapped.clear();
     this.scene = scene;
-    this.services.hooks.scene?.(scene.name, this.mode, scene.describe?.());
+    this.services.hooks.scene?.(scene.name, this.mode, scene.describe?.(), this.activeStageId);
   }
 
   /** The window lost focus: a fight in progress pauses itself (spec 014, R7). */
@@ -248,6 +261,12 @@ export class SceneManager {
     this.go(new TitleScene(this));
   }
 
+  toCpuChoice(): void {
+    this.fight = null;
+    this.mode = null;
+    this.go(new CpuChoiceScene(this));
+  }
+
   toCupSetup(previous?: Cup): void {
     this.fight = null;
     this.mode = null;
@@ -267,14 +286,23 @@ export class SceneManager {
     this.go(new SelectScene(this, mode, previous));
   }
 
+  /** Dedicated Stage Select after fighters lock in; `previous` remembers the last venue. */
+  toStageSelect(draft: StageSelectDraft, previous: Match | null = null): void {
+    this.fight = null;
+    this.mode = draft.mode;
+    this.go(new StageSelectScene(this, draft, previous));
+  }
+
   /** The versus splash, which loads the fight's assets; `splash` false skips the 2 s card (URL shortcuts). */
   toVersus(match: Match, splash = true): void {
     this.mode = match.mode;
+    this.activeStageId = match.stageId;
     this.go(new VersusScene(this, match, splash));
   }
 
   toFight(match: Match, assets: FightAssets): void {
     this.mode = match.mode;
+    this.activeStageId = match.stageId;
     this.fight = new FightScene(this, match, assets);
     this.go(this.fight);
   }

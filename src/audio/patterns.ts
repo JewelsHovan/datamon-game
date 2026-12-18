@@ -11,7 +11,7 @@
 // - melody (space-separated tokens): note names like a4, c#5, bb3; "-" hold; "." rest.
 import type { Envelope, FilterSpec, Recipe, Wave } from "./engine";
 
-export type MusicTrack = "select" | "fight";
+export type MusicTrack = "select" | "fight" | "fightRooftop" | "fightVault" | "fightLounge";
 
 export const STEPS_PER_BAR = 16;
 export const STEPS_PER_BEAT = 4;
@@ -255,7 +255,155 @@ export const SELECT_SONG: Song = {
   ],
 };
 
-export const SONGS: Readonly<Record<MusicTrack, Song>> = { fight: FIGHT_SONG, select: SELECT_SONG };
+/** Golden-hour rooftop & plaza theme: B minor / D major, 146 BPM, soaring upbeat sunset synth-rock. */
+export const FIGHT_ROOFTOP_SONG: Song = {
+  name: "fightRooftop",
+  bpm: 146,
+  bars: 16,
+  chords: ["Bm", "G", "D", "A", "Bm", "G", "Em", "A", "G", "A", "Bm", "D", "G", "A", "Bm", "A"],
+  parts: [
+    {
+      kind: "bass",
+      inst: "bass",
+      octave: 2,
+      bars: [
+        ...rep("R.R.r.R.f.R.r.R.", 7),
+        "R.r.R.f.R.r.RrRr",
+        ...rep("R.r.R.f.R.r.R.f.", 7),
+        "R.r.R.f.RrRrRrRr",
+      ],
+    },
+    {
+      kind: "arp",
+      inst: "arp",
+      octave: 4,
+      bars: [...rep("0.2.1.2.3.2.1.2.", 8), ...rep("0212321202123242", 7), "0212324232425432"],
+    },
+    {
+      kind: "melody",
+      inst: "lead",
+      bars: [
+        ...rep(REST, 8),
+        "b4 - d5 - f#5 - - - e5 - d5 - b4 - - -",
+        "c#5 - e5 - a5 - - - g5 - f#5 - e5 - - -",
+        "d5 - f#5 - b5 - - - a5 - f#5 - d5 - - -",
+        "a5 - - - f#5 - - - d5 - - - e5 - f#5 -",
+        "g5 - - - b5 - - - a5 - g5 - f#5 - d5 -",
+        "e5 - - - a5 - - - g5 - f#5 - e5 - - -",
+        "f#5 - - - b5 - - - d6 - - - b5 - a5 -",
+        "a5 - - - e5 - - - c#5 - e5 - a5 - - -",
+      ],
+    },
+    { kind: "drum", inst: "kick", bars: [...rep("X.....x...x...x.", 7), "X.....x.x.x.x.x.", ...rep("X.....x...x...x.", 7), "X.....x.x.x.x.x."] },
+    { kind: "drum", inst: "snare", bars: [...rep("....X.......X...", 7), "....X.....x.xxXX", ...rep("....X.......X...", 7), "....X.....x.xxXX"] },
+    { kind: "drum", inst: "hat", bars: rep("x.x.x.x.x.x.x.x.", 16) },
+    { kind: "drum", inst: "openHat", bars: ["................", "..............x.", "................", "..............x."] },
+    { kind: "drum", inst: "crash", bars: ["X...............", ...rep("................", 7), "X...............", ...rep("................", 7)] },
+  ],
+};
+
+/** Server vault & rainy metro theme: E minor, 156 BPM, sleek nocturnal cyber-synth drive. */
+export const FIGHT_VAULT_SONG: Song = {
+  name: "fightVault",
+  bpm: 156,
+  bars: 16,
+  chords: ["Em", "Em", "C", "D", "Em", "C", "Am", "B", "C", "D", "Em", "G", "C", "Am", "B", "B"],
+  parts: [
+    {
+      kind: "bass",
+      inst: "bass",
+      octave: 2,
+      bars: [
+        ...rep("R.r.R.rRR.r.R.f.", 7),
+        "R.r.R.r.RrRrRrRr",
+        ...rep("RRr.R.r.RRr.f.r.", 7),
+        "R.r.RrRrRrRrRrRr",
+      ],
+    },
+    {
+      kind: "arp",
+      inst: "arp",
+      octave: 4,
+      bars: [...rep("0123210101232102", 8), ...rep("0.2.3.2.0.2.4.3.", 7), "0123432101234543"],
+    },
+    {
+      kind: "melody",
+      inst: "lead",
+      bars: [
+        ...rep(REST, 8),
+        "e5 - - - g5 - - - c6 - - - b5 - g5 -",
+        "f#5 - - - a5 - - - d6 - - - c6 - a5 -",
+        "b5 - - - g5 - e5 - b5 - - - g5 - - -",
+        "d6 - - - b5 - g5 - d5 - - - g5 - b5 -",
+        "c6 - - - g5 - e5 - c6 - - - b5 - a5 -",
+        "a5 - - - c6 - - - e6 - - - d6 - c6 -",
+        "b5 - - - f#5 - - - d#5 - - - f#5 - b5 -",
+        "d#6 - - - - - - - b5 - - - f#5 - - -",
+      ],
+    },
+    { kind: "drum", inst: "kick", bars: [...rep("X...x...X...x.x.", 7), "X...x...X.x.x.x.", ...rep("X...x...X...x.x.", 7), "X...x.x.x.x.x.x."] },
+    { kind: "drum", inst: "snare", bars: [...rep("....X.......X...", 7), "....X.....x.xxXX", ...rep("....X.......X...", 7), "....X...x.x.xxXX"] },
+    { kind: "drum", inst: "hat", bars: rep("x.xxx.xxx.xxx.xx", 16) },
+    { kind: "drum", inst: "openHat", bars: ["..............x.", "................", "..............x.", "................"] },
+    { kind: "drum", inst: "crash", bars: ["X...............", ...rep("................", 7), "X...............", ...rep("................", 7)] },
+  ],
+};
+
+/** Espresso lounge theme: D Dorian, 138 BPM, bouncy sunlit coffee-bar funk groove. */
+export const FIGHT_LOUNGE_SONG: Song = {
+  name: "fightLounge",
+  bpm: 138,
+  bars: 16,
+  chords: ["Dm7", "G7", "Cmaj7", "Am7", "Dm7", "G7", "Em7", "A7", "Fmaj7", "G7", "Em7", "Am7", "Dm7", "Em7", "Fmaj7", "A7"],
+  parts: [
+    {
+      kind: "bass",
+      inst: "bass",
+      octave: 2,
+      bars: [
+        ...rep("R..r.f.R..R.r.f.", 7),
+        "R..r.f.R.r.R.r.f",
+        ...rep("R.r..f.R..r.f.r.", 7),
+        "R.r.f.r.R.r.RrRr",
+      ],
+    },
+    {
+      kind: "arp",
+      inst: "keys",
+      octave: 4,
+      bars: [...rep("0.2.3.1.0.2.3.2.", 8), ...rep("0.1.3.2.4.2.3.1.", 7), "0.1.2.3.4.3.2.1."],
+    },
+    {
+      kind: "melody",
+      inst: "lead",
+      bars: [
+        ...rep(REST, 8),
+        "a5 - - - f5 - c5 - a4 - c5 - e5 - f5 -",
+        "g5 - - - d5 - b4 - g4 - b4 - d5 - g5 -",
+        "b5 - - - g5 - e5 - d5 - - - e5 - g5 -",
+        "a5 - - - e5 - c5 - a4 - - - c5 - e5 -",
+        "f5 - - - d5 - a4 - d5 - - - f5 - a5 -",
+        "g5 - - - e5 - b4 - e5 - - - g5 - b5 -",
+        "a5 - - - c6 - - - g5 - - - e5 - c5 -",
+        "c#5 - - - e5 - - - g5 - - - a5 - - -",
+      ],
+    },
+    { kind: "drum", inst: "kick", bars: [...rep("X.....x...x.....", 7), "X.....x...x.x.x.", ...rep("X.....x...x...x.", 7), "X.....x.x.x.x.x."] },
+    { kind: "drum", inst: "snare", bars: [...rep("....X.......X...", 7), "....X.....x.xxXX", ...rep("....X.......X...", 7), "....X.....x.xxXX"] },
+    { kind: "drum", inst: "rim", bars: rep("..x.......x.....", 16) },
+    { kind: "drum", inst: "hat", bars: rep("x.x.x.x.x.x.x.x.", 16) },
+    { kind: "drum", inst: "openHat", bars: ["..............x.", "................", "................", "..............x."] },
+    { kind: "drum", inst: "crash", bars: ["X...............", ...rep("................", 7), "X...............", ...rep("................", 7)] },
+  ],
+};
+
+export const SONGS: Readonly<Record<MusicTrack, Song>> = {
+  fight: FIGHT_SONG,
+  fightRooftop: FIGHT_ROOFTOP_SONG,
+  fightVault: FIGHT_VAULT_SONG,
+  fightLounge: FIGHT_LOUNGE_SONG,
+  select: SELECT_SONG,
+};
 
 // --- Compiler ------------------------------------------------------------------
 

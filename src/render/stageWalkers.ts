@@ -56,11 +56,11 @@ export function createWalkers(seed: number, count: number, width: number, castSi
   return state;
 }
 
-/** One frame. `koAt` (mid-layer x) makes everyone stop and face the fight for a while. */
-export function stepWalkers(state: WalkerState, castSize: number, koAt: number | null = null): void {
+/** One frame. `koAt` (mid-layer x) makes everyone stop and face the fight for `watchFrames`. */
+export function stepWalkers(state: WalkerState, castSize: number, koAt: number | null = null, watchFrames = 100): void {
   for (const w of state.walkers) {
     if (koAt !== null) {
-      w.watching = 100;
+      w.watching = Math.max(w.watching, watchFrames);
       w.watchDir = koAt >= w.x ? 1 : -1;
     }
     if (w.watching > 0) {

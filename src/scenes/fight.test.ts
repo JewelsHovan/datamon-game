@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_P1, DEFAULT_P2, DEFAULT_SEED, matchFromPick, pickFighters } from "./fight";
+import { DEFAULT_P1, DEFAULT_P2, DEFAULT_SEED, matchCpuLevels, matchFromPick, pickFighters } from "./fight";
 
 describe("fight URL params (spec 001 R7, spec 005 shortcuts)", () => {
   it("defaults to a julien-hovan mirror match, and no URL means no direct fight", () => {
@@ -42,11 +42,31 @@ describe("fight URL params (spec 001 R7, spec 005 shortcuts)", () => {
     for (const level of ["easy", "normal", "hard"] as const) {
       const pick = pickFighters(`?cpu=${level}`, () => {});
       expect(pick.direct).toBe(true);
-      expect(matchFromPick(pick)).toMatchObject({ mode: "cpu", cpuLevel: level });
+      const match = matchFromPick(pick);
+      expect(match).toMatchObject({ mode: "cpu", cpuLevel: level });
+      expect(matchCpuLevels(match)).toEqual([null, level]);
     }
     const warnings: string[] = [];
     const odd = pickFighters("?cpu=nightmare", (m) => warnings.push(m));
     expect(odd.cpu).toBe("normal");
     expect(warnings[0]).toContain("nightmare");
+  });
+
+  it("?stage picks a valid arena, supports deterministic random, and warns on unknown ids (spec 021)", () => {
+    const warnings: string[] = [];
+    const roof = pickFighters("?stage=rooftop", (m) => warnings.push(m));
+    expect(roof.stageId).toBe("rooftop");
+    expect(roof.direct).toBe(true);
+    expect(matchFromPick(roof).stageId).toBe("rooftop");
+    expect(warnings).toEqual([]);
+
+    const rndA = pickFighters("?stage=random&seed=42", () => {});
+    const rndB = pickFighters("?stage=random&seed=42", () => {});
+    expect(rndA.stageId).toBe(rndB.stageId);
+    expect(rndA.direct).toBe(true);
+
+    const bad = pickFighters("?stage=moon-base", (m) => warnings.push(m));
+    expect(bad.stageId).toBe("office");
+    expect(warnings[0]).toContain("moon-base");
   });
 });

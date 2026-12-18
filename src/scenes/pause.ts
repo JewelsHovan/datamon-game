@@ -58,12 +58,12 @@ export class PauseScene implements Scene {
   step(input: MenuInput): void {
     // Punch or Start (Enter) confirms the selected item; RESUME is selected first,
     // so Start toggles back into the fight. Esc or Kick resumes from any item.
-    const r = this.menu.step(input, this.fight.match.cup ? undefined : this.fight.humans);
+    const r = this.menu.step(input, this.fight.menuPlayers);
     if (r === null) return;
     const item = r === "back" ? "RESUME" : this.menu.items[r]!;
     if (item === "RESUME") this.m.resume(this.fight);
     else if (item === "CONTROLS") this.m.toControls(this);
-    else if (item === GUIDE_ITEM) this.m.toGuide(this, this.fight.match.cup ? undefined : this.fight.humans);
+    else if (item === GUIDE_ITEM) this.m.toGuide(this, this.fight.menuPlayers);
     else if (item === SOUND_ITEM) this.m.services.toggleSound?.();
     else if (item === FULLSCREEN_ITEM) this.m.toggleFullscreen();
     else if (item === "RESTART BOUT") this.m.toFight({ ...this.fight.match, seed: this.m.services.newSeed() }, this.fight.assets);

@@ -1,9 +1,10 @@
 // Versus splash (about 2 seconds): both fighters face off while the fight's
 // clips, effects and portraits load. The fight starts once both are done.
 // URL shortcuts use it with no splash, as a loading screen only.
+import { resolveStage } from "../data/stages";
 import { text } from "../render/hud";
 import { VIEW_HEIGHT, VIEW_WIDTH } from "../render/screen";
-import { matchWords } from "./fight";
+import { matchCpuLevels, matchWords } from "./fight";
 import type { FightAssets, Match, MenuInput, Scene, SceneManager } from "./manager";
 import { drawBackdrop, drawSmooth, GOLD, INK, PLAYER_COLORS } from "./ui";
 
@@ -20,7 +21,7 @@ export class VersusScene implements Scene {
     readonly match: Match,
     private readonly splash = true,
   ) {
-    m.services.loadFight(match.p1, match.p2).then(
+    m.services.loadFight(match.p1, match.p2, match.stageId, splash).then(
       (a) => {
         this.assets = a;
       },
@@ -72,7 +73,8 @@ export class VersusScene implements Scene {
     ctx.fill();
     ctx.restore();
 
-    const { p1, p2, mode, cpuLevel } = this.match;
+    const { p1, p2, mode } = this.match;
+    const levels = matchCpuLevels(this.match);
     const art = this.m.services.art;
     const people = [p1, p2] as const;
     for (const i of [0, 1] as const) {
@@ -91,7 +93,7 @@ export class VersusScene implements Scene {
       }
       text(ctx, person.shortName.toUpperCase(), cx, 216, 16, INK, "center");
       const info = this.m.services.info(person.slug);
-      const level = this.match.cup ? this.match.cup.cpu[i] : !left && mode === "cpu" ? cpuLevel ?? "normal" : null;
+      const level = levels[i];
       const seat = level ? `CPU ${level.toUpperCase()}` : `PLAYER ${i + 1}`;
       const tag = this.match.cup ? `#${this.match.cup.entrants[i] + 1} / ${seat}` : seat;
       text(ctx, tag, cx, 238, 8, PLAYER_COLORS[i], "center");
@@ -103,12 +105,16 @@ export class VersusScene implements Scene {
     const pop = this.frames < 24 ? 2 - this.frames / 24 : 1;
     text(ctx, "VS", VIEW_WIDTH / 2, 130 - Math.round(16 * pop), Math.round(32 * pop), GOLD, "center");
     const label = this.match.cup ? `OFFICE CUP / ${this.match.cup.label}` : mode === "training" ? "TRAINING" : mode === "cpu" ? "VS CPU" : "BEST OF 3";
-    text(ctx, label, VIEW_WIDTH / 2, 300, 8, INK, "center");
-    if (this.frames >= VERSUS_FRAMES && !this.assets) text(ctx, this.error ? "COULD NOT LOAD THE FIGHT" : "LOADING", VIEW_WIDTH / 2, 320, 8, INK, "center");
+    const spectator = levels[0] !== null && levels[1] !== null;
+    const modeLabel = spectator ? this.match.cup ? `${label.toUpperCase()} / CPU VS CPU` : "CPU VS CPU" : label;
+    text(ctx, modeLabel, VIEW_WIDTH / 2, 296, 8, INK, "center");
+    const arena = resolveStage(this.match.stageId);
+    text(ctx, `ARENA: ${arena.name.toUpperCase()}`, VIEW_WIDTH / 2, 312, 8, arena.accent, "center");
+    if (this.frames >= VERSUS_FRAMES && !this.assets) text(ctx, this.error ? "COULD NOT LOAD THE FIGHT" : "LOADING", VIEW_WIDTH / 2, 332, 8, INK, "center");
   }
 
   debug(): Record<string, unknown> {
-    return { frames: this.frames, loaded: this.assets !== null, error: this.error };
+    return { frames: this.frames, loaded: this.assets !== null, error: this.error, stageId: this.match.stageId };
   }
 
   describe(): string {

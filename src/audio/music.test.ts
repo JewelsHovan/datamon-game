@@ -3,7 +3,10 @@ import { noteLayers, Sequencer, trackPattern } from "./music";
 import {
   chordTone,
   compileSong,
+  FIGHT_LOUNGE_SONG,
+  FIGHT_ROOFTOP_SONG,
   FIGHT_SONG,
+  FIGHT_VAULT_SONG,
   INSTRUMENTS,
   noteToMidi,
   parseChord,
@@ -145,6 +148,22 @@ describe("patterns", () => {
       expect(p.steps.slice(bar * 16, bar * 16 + 16).flat().some((n) => n.inst === "bass")).toBe(true);
     }
     expect(INSTRUMENTS.bass.voices[0].wave).toBe("triangle");
+  });
+
+  it("all four stage fight loops compile cleanly as 16-bar grooves with distinct BPMs and hooks (spec 021)", () => {
+    const tracks = [FIGHT_SONG, FIGHT_ROOFTOP_SONG, FIGHT_VAULT_SONG, FIGHT_LOUNGE_SONG];
+    for (const song of tracks) {
+      const p = compileSong(song);
+      expect(p.length, song.name).toBe(16 * STEPS_PER_BAR);
+      expect(p.bpm, song.name).toBeGreaterThanOrEqual(130);
+      expect(p.bpm, song.name).toBeLessThanOrEqual(162);
+      const insts = new Set(p.steps.flat().map((n) => n.inst));
+      for (const name of ["bass", "lead", "kick", "snare", "hat"] as const) expect(insts.has(name), `${song.name}:${name}`).toBe(true);
+      for (let bar = 0; bar < 16; bar++) {
+        expect(p.steps[bar * 16]!.some((n) => n.inst === "kick"), `${song.name}:bar${bar}`).toBe(true);
+      }
+    }
+    expect(new Set(tracks.map((t) => t.bpm)).size).toBe(4);
   });
 
   it("the select loop is calmer: slower, 8 bars, no snare", () => {
